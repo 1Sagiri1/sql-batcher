@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>sql-batcher · SQL 批查工作台</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app">
+    <div id="appHealth" class="app-health">前端初始化中...</div>
+    <header class="hero">
+      <div class="hero-title-row">
+        <div>
+          <h1>sql-batcher</h1>
+          <p>配置由后端 YAML 只读托管，任务、断点续传与结果文件在本地桥接服务持久化。</p>
+        </div>
+        <div class="hero-stats">
+          <span id="diskUsageBadge" class="badge neutral">结果占用: 0 B</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>1. 数据库配置概况（后端只读）</h2>
+        <div class="head-actions">
+          <button id="reloadProfilesBtn" type="button" class="btn-primary">重新加载配置并测试</button>
+        </div>
+      </div>
+      <div id="profileLoadAlert" class="alert-banner hidden"></div>
+      <div id="profileTabs" class="tabs"></div>
+      <div id="profileInfoGrid" class="readonly-grid">
+        <div class="readonly-item"><span>配置名</span><strong id="roProfileName">-</strong></div>
+        <div class="readonly-item"><span>类型</span><strong id="roProfileType">-</strong></div>
+        <div class="readonly-item"><span>Host</span><strong id="roProfileHost">-</strong></div>
+        <div class="readonly-item"><span>Port</span><strong id="roProfilePort">-</strong></div>
+        <div class="readonly-item"><span>Username</span><strong id="roProfileUser">-</strong></div>
+        <div class="readonly-item"><span>Database</span><strong id="roProfileDatabase">-</strong></div>
+      </div>
+      <div class="inline-actions">
+        <button id="testProfileBtn" type="button">测试当前连接</button>
+        <span id="testProfileStatus" class="test-status">未测试</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>2. 导入文件与批处理列</h2>
+        <div class="head-actions">
+          <label class="file-btn">
+            选择文件
+            <input id="dataFileInput" type="file" accept=".csv,.xlsx,.xls">
+          </label>
+        </div>
+      </div>
+      <div id="dropZone" class="drop-zone">拖拽 CSV/XLSX 文件到这里（仅在浏览器提取去重查询键）</div>
+      <div class="file-zone-layout">
+        <aside class="file-side">
+          <div class="inline-actions">
+            <span id="fileMeta">未导入文件</span>
+          </div>
+          <div id="importedFilesList" class="imported-files"></div>
+        </aside>
+        <div class="file-main">
+          <div class="inline-actions">
+            <span>标题行:</span>
+            <label class="radio-label"><input type="radio" name="hasHeader" value="true" checked> 包含标题行</label>
+            <label class="radio-label"><input type="radio" name="hasHeader" value="false"> 不包含标题行(第一行也参与查询)</label>
+          </div>
+          <div class="inline-actions">
+            <label class="inline-select">预览 Sheet:
+              <select id="sheetSelect"></select>
+            </label>
+            <span id="selectedColumnMeta" class="badge neutral">未选择列</span>
+          </div>
+          <div class="table-wrap">
+            <table id="previewTable"></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>3. 批处理任务与历史运行</h2>
+        <div class="head-actions">
+          <label class="inline-number">
+            全局并发上限
+            <input id="globalMaxWorkersInput" type="number" min="1" max="64" value="16">
+          </label>
+          <button id="saveGlobalWorkersBtn" type="button">应用上限</button>
+          <button id="addTaskBtn" type="button">新增任务</button>
+          <button id="runAllBtn" type="button" class="btn-primary">并行运行全部任务</button>
+        </div>
+      </div>
+
+      <div class="global-progress">
+        <div class="global-progress-row">
+          <strong>整体进度</strong>
+          <span id="globalProgressText">0%</span>
+        </div>
+        <progress id="globalProgressBar" max="100" value="0"></progress>
+        <div id="globalProgressMeta" class="global-progress-meta">等待任务启动</div>
+      </div>
+
+      <div id="taskGrid" class="task-grid-cards"></div>
+
+      <div id="taskDetailPanel" class="task-detail hidden">
+        <div class="task-detail-head">
+          <div>
+            <h3 id="detailTaskTitle">任务详情</h3>
+            <span id="detailSaveHint" class="muted-hint">修改后自动保存</span>
+          </div>
+          <div class="detail-head-right">
+            <button id="detailRunBtn" type="button" class="btn-primary">新建运行</button>
+            <button id="deleteActiveTaskBtn" type="button" class="danger">删除任务</button>
+          </div>
+        </div>
+
+        <div id="detailProfileWarning" class="alert-banner hidden">
+          该任务绑定的配置在后端 profiles.yaml 中缺失，无法启动新运行或继续已暂停的运行，但仍可导出已完成的历史运行。
+        </div>
+
+        <div class="task-form-grid">
+          <label>任务名<input id="detailName" type="text"></label>
+          <label>数据库配置<select id="detailProfileId"></select></label>
+          <label>绑定导入文件<select id="detailFileId"></select></label>
+          <label>批大小<input id="detailBatchSize" type="number" min="1" max="100000"></label>
+          <label>任务并发数<input id="detailConcurrency" type="number" min="1" max="64"></label>
+          <label>失败批次重试次数<input id="detailMaxRetries" type="number" min="0" max="20"></label>
+          <label>默认导出格式
+            <select id="detailExportType">
+              <option value="csv">CSV</option>
+              <option value="xlsx">XLSX(自动分Sheet)</option>
+            </select>
+          </label>
+          <label>CSV 编码
+            <select id="detailCsvEncoding">
+              <option value="auto">自动(推荐)</option>
+              <option value="utf8">UTF-8</option>
+              <option value="utf8bom">UTF-8 BOM(Win兼容)</option>
+            </select>
+          </label>
+          <label>XLSX 每 Sheet 行数 (1~1048575)
+            <input id="detailXlsxSheetRows" type="number" min="1" max="1048575">
+          </label>
+          <label class="sql-field">SQL 模板 (支持 {} 或 {{values}} 占位符)
+            <textarea id="detailSql"></textarea>
+          </label>
+        </div>
+
+        <div class="runs-section">
+          <div class="runs-head">
+            <h4>历史运行记录</h4>
+            <span class="muted-hint">每次运行独立保留，仅“已完成”的运行可导出。</span>
+          </div>
+          <div id="taskRunsList" class="runs-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    window.__APP_READY = false;
+    window.__APP_BOOT_ERROR = "";
+    window.addEventListener("error", function (e) {
+      if (window.__APP_READY) return;
+      var msg = (e && e.message) ? String(e.message) : "Unknown script error";
+      if (msg === "Script error." && !(e && e.filename)) return;
+      window.__APP_BOOT_ERROR = msg;
+      var el = document.getElementById("appHealth");
+      if (el) {
+        el.textContent = "前端报错: " + window.__APP_BOOT_ERROR;
+        el.className = "app-health err";
+      }
+    });
+    setTimeout(function () {
+      var el = document.getElementById("appHealth");
+      if (!el) return;
+      if (window.__APP_READY) {
+        el.textContent = "工作台已就绪";
+        el.className = "app-health ok";
+      } else if (window.__APP_BOOT_ERROR) {
+        el.textContent = "前端报错: " + window.__APP_BOOT_ERROR;
+        el.className = "app-health err";
+      } else {
+        el.textContent = "前端未初始化: 请确认通过桥接服务 http://127.0.0.1:8765/ 访问";
+        el.className = "app-health err";
+      }
+    }, 1500);
+  </script>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,5 +1,10 @@
 # 不上传真实配置
 config.py
+profiles.yaml
+
+# 运行结果与任务持久化数据
+data/
+.bridge_start.log
 
 # Python虚拟环境
 .venv/

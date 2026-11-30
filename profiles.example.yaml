@@ -1,0 +1,19 @@
+profiles:
+  - id: prod_mysql
+    name: 生产库A
+    dbType: mysql
+    host: 127.0.0.1
+    port: 3306
+    username: root
+    password: "your_password_here"
+    database: demo
+
+  - id: ch_analytics
+    name: ClickHouse分析库
+    dbType: clickhouse
+    host: 127.0.0.1
+    port: 8123
+    username: default
+    password: ""
+    database: default
+    secure: false

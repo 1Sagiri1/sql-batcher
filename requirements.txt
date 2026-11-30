@@ -6,3 +6,5 @@ pyodbc
 pymysql
 pywebview
 clickhouse-connect
+pyyaml
+xlsxwriter
