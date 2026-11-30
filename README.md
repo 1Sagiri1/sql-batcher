@@ -50,7 +50,3 @@ python tools/profiles_convert.py import-json --json your_profiles.json --out pro
 uv run python src/bridge_server.py
 ```
 （或激活虚拟环境后运行 `python src/bridge_server.py`；服务会自动打开默认浏览器访问 `http://127.0.0.1:8765/`，按 `Ctrl+C` 停止。如需不自动弹窗，可附加 `--no-browser`，修改端口可加 `--port 9000`。）
-
-## 设计文档
-- 领域术语表：[GLOSSARY.md](file:///Users/sagiri/Project/batch_query_tool/GLOSSARY.md)
-- 架构决策记录：`docs/adr/`
