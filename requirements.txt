@@ -8,3 +8,4 @@ pywebview
 clickhouse-connect
 pyyaml
 xlsxwriter
+# TODO: [FastAPI 学习练习] 准备开始重写 bridge_server.py 时，补充安装 fastapi、uvicorn（以及 TestClient 依赖的 httpx）

@@ -206,6 +206,10 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(recovered["pause_reason"], "服务重启")
 
     def test_http_server_same_origin_and_api_flow(self):
+        # TODO: [FastAPI 迁移思路 - 用 TestClient 替代真实起端口线程]
+        # 1. 从 fastapi.testclient 导入 TestClient，配合工厂函数 create_app(base_dir=self.base, batch_runner=mock_runner) 构造 client = TestClient(app)。
+        # 2. 用 with TestClient(app) as client: 还能自动触发 FastAPI 的 lifespan 启动与关闭逻辑。
+        # 3. 将下面的 urlopen / Request 改为 client.get(...) / client.post(...)，继续回归校验同源无 CORS 头、密码脱敏、任务执行轮询、CSV 导出及 409 状态码。
         (self.base / "frontend").mkdir(parents=True, exist_ok=True)
         (self.base / "frontend" / "index.html").write_text("<html>ok</html>", encoding="utf-8")
         old_env_p = os.environ.get("BQT_PROFILES_PATH")

@@ -9,6 +9,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
+# TODO: [FastAPI 迁移思路 - 替换标准库 HTTP 模块]
+# 1. 后续可移除 BaseHTTPRequestHandler / ThreadingHTTPServer 与手动 URL 解析（parse_qs / unquote / re）。
+# 2. 改为引入 FastAPI、Depends、Header、HTTPException、Query、StaticFiles、FileResponse、StreamingResponse、Pydantic BaseModel 等。
 
 # 确保以 `python src/bridge_server.py` 启动时也能正确导入 `src.*`
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -48,6 +51,11 @@ def resolve_bom_needed(encoding_mode, user_agent):
 
 
 class AppContext:
+    # TODO: [FastAPI 迁移思路 - 生命周期 lifespan 与依赖注入]
+    # 1. 使用 @asynccontextmanager 定义 async def lifespan(app: FastAPI):
+    #    - 在 yield 之前初始化 AppContext（挂到 app.state.ctx）并调用 recover_on_startup()。
+    #    - 在 yield 之后执行资源清理（例如关闭 executor 线程池、调用 clear_engine_cache() 释放数据库连接池）。
+    # 2. 定义依赖函数 def get_ctx(request: Request) -> AppContext: return request.app.state.ctx，供各个路由通过 Depends(get_ctx) 获取上下文。
     def __init__(self, base_dir=BASE_DIR, batch_runner=None):
         self.base_dir = Path(base_dir)
         self.profile_store = ProfileStore(resolve_profiles_path(self.base_dir))
@@ -60,6 +68,13 @@ class AppContext:
 
 
 def make_handler_class(ctx: AppContext):
+    # TODO: [FastAPI 迁移思路 - Pydantic 模型校验与统一异常处理]
+    # 1. 在模块顶层用 Pydantic BaseModel 定义请求体模型，替代手动 _read_json_body() 和手写字段校验：
+    #    - SettingsUpdatePayload（global_max_workers 等）
+    #    - TaskCreatePayload / TaskUpdatePayload（name、profile_id、sql、batch_size、concurrency、max_retries 等）
+    #    - StartRunPayload（keys: list[str]）
+    # 2. 路由函数直接 return dict 或返回 JSONResponse（需要自定义状态码如 201 时），替代手动 _send_json()。
+    # 3. 用 HTTPException + 自定义 @app.exception_handler 统一把校验/业务异常转为 {"ok": False, "message": ...} 格式，保持与前端协议一致。
     class Handler(BaseHTTPRequestHandler):
         def _send_json(self, status_code, payload):
             body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
@@ -76,6 +91,9 @@ def make_handler_class(ctx: AppContext):
             return json.loads(raw.decode("utf-8"))
 
         def _serve_static(self, rel_path):
+            # TODO: [FastAPI 迁移思路 - 静态文件托管]
+            # 1. 将 "/" 路由用 FileResponse("frontend/index.html") 返回，或用 app.mount("/", StaticFiles(directory=..., html=True)) 托管前端目录。
+            # 2. 注意保持同源访问且不额外加 CORS 头；同时确保前端引用的 "./styles.css" 和 "./app.js" 路径可直接命中。
             target = (ctx.base_dir / rel_path).resolve()
             if not target.exists() or not target.is_file():
                 self._send_json(404, {"ok": False, "message": "静态文件不存在"})
@@ -96,6 +114,9 @@ def make_handler_class(ctx: AppContext):
             self.wfile.write(data)
 
         def _stream_file_download(self, file_path, download_name, content_type, prepend_bytes=b""):
+            # TODO: [FastAPI 迁移思路 - 流式文件下载]
+            # 1. 用生成器函数按块（如 256KB）yield prepend_bytes 和文件内容，交给 StreamingResponse 返回，替代手写 self.wfile.write 循环。
+            # 2. 保留 Content-Disposition（含 filename* UTF-8 编码）响应头；若导出的是临时 xlsx 文件，可结合 BackgroundTask 在流发送完成后再 unlink 删除临时文件。
             file_size = file_path.stat().st_size + len(prepend_bytes)
             ascii_name = re.sub(r"[^a-zA-Z0-9._-]+", "_", download_name) or "export"
             utf8_name = quote(download_name)
@@ -117,6 +138,12 @@ def make_handler_class(ctx: AppContext):
                     self.wfile.write(chunk)
 
         def do_GET(self):
+            # TODO: [FastAPI 迁移思路 - GET 路由与路径/查询参数]
+            # 把下面的 path 分发与正则匹配拆成独立的 @app.get(...) 路由函数：
+            # - @app.get("/api/health") / @app.get("/api/profiles") / @app.get("/api/settings") / @app.get("/api/tasks")
+            # - @app.get("/api/tasks/{task_id}/runs/{run_id}")：直接声明路径参数 task_id: str, run_id: str（替代 re.fullmatch + unquote）
+            # - @app.get("/api/tasks/{task_id}/runs/{run_id}/export")：用查询参数 format: str = "csv", encoding: str = "auto" 和 Header user_agent 替代 parse_qs
+            # 注意：与静态托管挂载顺序上，API 路由必须注册在 app.mount("/", StaticFiles(...)) 之前，避免被静态托管拦截。
             parsed = urlparse(self.path)
             path = parsed.path
             qs = parse_qs(parsed.query)
@@ -229,6 +256,13 @@ def make_handler_class(ctx: AppContext):
                 self._send_json(500, {"ok": False, "message": str(exc)})
 
         def do_POST(self):
+            # TODO: [FastAPI 迁移思路 - POST 路由与请求体校验]
+            # 拆分为独立的 @app.post(...) 路由（建议用 APIRouter(prefix="/api") 统一管理前缀）：
+            # - /api/profiles/reload、/api/profiles/{pid}/test
+            # - /api/settings、/api/tasks（status_code=201）
+            # - /api/tasks/{task_id}/runs（接收 StartRunPayload，status_code=201，自动校验 keys 为 list）
+            # - /api/tasks/{task_id}/runs/{run_id}/pause 与 /resume
+            # 参数校验交由 Pydantic，缺失资源或状态冲突抛出 HTTPException(404/409/400)。
             path = urlparse(self.path).path
             try:
                 payload = self._read_json_body()
@@ -319,6 +353,9 @@ def make_handler_class(ctx: AppContext):
                 self._send_json(500, {"ok": False, "message": str(exc)})
 
         def do_PUT(self):
+            # TODO: [FastAPI 迁移思路 - PUT / PATCH 路由]
+            # 拆分为 @app.put("/api/settings") 与 @app.put("/api/tasks/{task_id}")，入参用 Pydantic 模型接收；
+            # 也可顺便对比学习局部更新用 @app.patch("/api/tasks/{task_id}") 与全量更新 @app.put 的差异（需同步调整前端请求方法或保留双路由兼容）。
             path = urlparse(self.path).path
             try:
                 payload = self._read_json_body()
@@ -348,6 +385,8 @@ def make_handler_class(ctx: AppContext):
                 self._send_json(500, {"ok": False, "message": str(exc)})
 
         def do_DELETE(self):
+            # TODO: [FastAPI 迁移思路 - DELETE 路由]
+            # 改写为 @app.delete("/api/tasks/{task_id}")：先暂停该任务下 running 状态的运行，再删除任务；不存在时抛出 HTTPException(status_code=404, detail="任务不存在")。
             path = urlparse(self.path).path
             m_task = re.fullmatch(r"/api/tasks/([^/]+)", path)
             if not m_task:
@@ -370,6 +409,10 @@ def make_handler_class(ctx: AppContext):
 
 
 def create_server(host=HOST, port=PORT, base_dir=BASE_DIR, batch_runner=None):
+    # TODO: [FastAPI 迁移思路 - 应用工厂与 uvicorn 启动 + /docs 调试]
+    # 1. 新增 create_app(base_dir=BASE_DIR, batch_runner=None) -> FastAPI，在内部创建 FastAPI(title="sql-batcher", lifespan=...) 并挂载所有路由和静态文件。
+    # 2. main() 中保留 argparse（--host、--port、--no-browser）和自动打开浏览器逻辑，改用 uvicorn.run(app, host=args.host, port=args.port) 启动服务。
+    # 3. 启动后访问 http://127.0.0.1:8765/docs 即可打开自动生成的 Swagger UI 接口文档，逐一调试各接口。
     ctx = AppContext(base_dir=base_dir, batch_runner=batch_runner)
     return ThreadingHTTPServer((host, port), make_handler_class(ctx)), ctx
 
