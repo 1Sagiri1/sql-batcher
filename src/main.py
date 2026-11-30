@@ -1,13 +1,10 @@
-# TODO: 文件头中的 Windows 路径包含未转义的 \U，当前会导致 Python SyntaxError。
+
 '''
-Filename: c:\Users\13570\Desktop\python批处理\batch_query\src\main.py
-Path: c:\Users\13570\Desktop\python批处理\batch_query\src
 Created Date: Thursday, March 19th 2026, 10:16:25 am
 Author: lSagiril
 
 Copyright (c) 2026 Your Company
 '''
-# TODO: 增加批次写入
 
 import os
 import sys
@@ -57,7 +54,7 @@ def export_results(all_results, keys):
         csv_filename = f"query_result_{timestamp}.csv"
         df.to_csv(csv_filename, index=False, encoding="utf-8-sig")
         logging.info(f"Results exported to {csv_filename}")
-        
+
         if len(df) > 1048576:
             excel_filename = f"query_result_{timestamp}.xlsx"
             rows_per_sheet = 1000000
@@ -73,7 +70,6 @@ def export_results(all_results, keys):
     else:
         logging.info("No results to export.")
 
-# TODO: 增加批次写入和断点续传
 def main():
     if len(sys.argv) < 4:
         logging.error("Usage: python main.py <file_path> <column_name_or_index> <query_sql_file> [has_header]")
@@ -145,13 +141,13 @@ def main():
                             logging.error(f"Column '{column_input}' not found in chunk.")
                             continue
                         column_data = chunk[column_input]
-                
+
                 # Batch process for this chunk
                 results, batch_keys = process_batches(column_data, query_condition, desc="整体进度")
                 if keys is None:
                     keys = batch_keys
                 all_results.extend(results)
-            
+
             # Export after all chunks
             export_results(all_results, keys)
             return  # Exit after chunk processing
