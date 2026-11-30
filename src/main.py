@@ -1,3 +1,4 @@
+# TODO: 文件头中的 Windows 路径包含未转义的 \U，当前会导致 Python SyntaxError。
 '''
 Filename: c:\Users\13570\Desktop\python批处理\batch_query\src\main.py
 Path: c:\Users\13570\Desktop\python批处理\batch_query\src

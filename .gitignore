@@ -5,6 +5,7 @@ profiles.yaml
 # 运行结果与任务持久化数据
 data/
 .bridge_start.log
+docs/adr
 
 # Python虚拟环境
 .venv/
@@ -21,3 +22,7 @@ __pycache__/
 
 # Mac系统文件
 .DS_Store
+
+# 架构图
+graphify-out/
+archify/

@@ -4,11 +4,57 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>sql-batcher · SQL 批查工作台</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("sql_batcher_theme");
+        var theme = (saved === "dark" || saved === "light")
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (_) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <main class="app">
-    <div id="appHealth" class="app-health">前端初始化中...</div>
+    <div class="top-bar">
+      <div id="appHealth" class="app-health">前端初始化中...</div>
+      <button
+        id="themeToggleBtn"
+        type="button"
+        class="theme-capsule"
+        role="switch"
+        aria-checked="false"
+        aria-label="切换白天/黑夜主题"
+        title="切换白天 (Ayu Light) / 黑夜 (Catppuccin Frappé)"
+      >
+        <span class="theme-capsule-thumb" aria-hidden="true"></span>
+        <span class="theme-capsule-opt" data-theme-opt="light">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path>
+            <path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path>
+            <path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path>
+            <path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path>
+            <path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+          <span>白天</span>
+        </span>
+        <span class="theme-capsule-opt" data-theme-opt="dark">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+          <span>黑夜</span>
+        </span>
+      </button>
+    </div>
     <header class="hero">
       <div class="hero-title-row">
         <div>

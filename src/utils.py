@@ -3,6 +3,7 @@ import logging
 from tqdm import tqdm
 from urllib.parse import quote_plus
 from sqlalchemy import create_engine, text
+# TODO: 项目缺少 config.py（目前只有 config.example.py），旧版命令行流程会导入失败。
 from config import DB_CONFIG
 
 # Configure logging
@@ -24,6 +25,7 @@ def execute_query(batch_data, query_condition):
     if len(clean_data) == 0:
         return [], []
     
+    # TODO: 这里直接拼接 SQL，值包含单引号会导致语法错误，并存在 SQL 注入风险。
     values = ', '.join(f"'{value}'" for value in clean_data)
     
     # Format the query condition with the values

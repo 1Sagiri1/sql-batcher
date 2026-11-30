@@ -1,3 +1,4 @@
+const THEME_STORAGE_KEY = "sql_batcher_theme";
 const LARGE_ROW_THRESHOLD = 200000;
 const EXCEL_MAX_DATA_ROWS = 1048575;
 const XLSX_CDN = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm";
@@ -23,6 +24,7 @@ const state = {
 
 const els = {
   appHealth: document.getElementById("appHealth"),
+  themeToggleBtn: document.getElementById("themeToggleBtn"),
   diskUsageBadge: document.getElementById("diskUsageBadge"),
   reloadProfilesBtn: document.getElementById("reloadProfilesBtn"),
   profileLoadAlert: document.getElementById("profileLoadAlert"),
@@ -73,6 +75,7 @@ boot();
 
 async function boot() {
   try {
+    initTheme();
     bindEvents();
     await Promise.all([fetchProfiles(), fetchSettings(), fetchTasks()]);
     renderProfiles();
@@ -97,7 +100,33 @@ async function boot() {
   }
 }
 
+function initTheme() {
+  const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  applyTheme(current, false);
+}
+
+function applyTheme(theme, persist = true) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  if (els.themeToggleBtn) {
+    els.themeToggleBtn.setAttribute("aria-checked", next === "dark" ? "true" : "false");
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch (_) {}
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  applyTheme(current === "dark" ? "light" : "dark", true);
+}
+
 function bindEvents() {
+  if (els.themeToggleBtn) {
+    els.themeToggleBtn.addEventListener("click", toggleTheme);
+  }
   els.reloadProfilesBtn.addEventListener("click", reloadProfilesAndTest);
   els.testProfileBtn.addEventListener("click", testActiveProfileConnection);
 
