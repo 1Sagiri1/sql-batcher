@@ -30,23 +30,79 @@
 - 支持 CSV（自动 / UTF-8 / UTF-8 BOM）与 XLSX（按需流式生成，支持设置每 Sheet 行数 `1 ~ 1048575`，默认 `1000000`，超出自动拆分多 Sheet）
 
 ## 快速开始
-1. 安装依赖
+
+### 前置要求
+- Git
+- Python 3.9+（推荐使用 [uv](https://docs.astral.sh/uv/) 管理虚拟环境与依赖）
+
+如果本机尚未安装 `uv`，可执行以下命令安装（安装后重启终端生效）：
+- macOS / Linux：
+  ```bash
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  # 或使用 Homebrew：brew install uv
+  ```
+- Windows (PowerShell)：
+  ```powershell
+  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+  ```
+
+### 1. 克隆仓库并进入目录
+HTTPS 方式（推荐，无需配置 SSH 密钥）：
 ```bash
+git clone https://github.com/1Sagiri1/sql-batcher.git
+cd sql-batcher
+```
+或使用 SSH 方式：
+```bash
+git clone git@github.com:1Sagiri1/sql-batcher.git
+cd sql-batcher
+```
+
+### 2. 创建虚拟环境并安装依赖
+方式 A：使用 `uv`（推荐，macOS / Windows 通用）
+```bash
+uv venv
 uv pip install -r requirements.txt
 ```
 
-2. 准备连接配置
-```bash
-cp profiles.example.yaml profiles.yaml
-# 编辑 profiles.yaml 填入真实数据库连接信息
-```
+方式 B：使用 Python 自带 `venv` + `pip`
+- macOS / Linux：
+  ```bash
+  python3 -m venv .venv
+  source .venv/bin/activate
+  pip install -r requirements.txt
+  ```
+- Windows (PowerShell)：
+  ```powershell
+  python -m venv .venv
+  .\.venv\Scripts\Activate.ps1
+  pip install -r requirements.txt
+  ```
+
+### 3. 准备连接配置
+从模板复制一份 `profiles.yaml`（该文件已在 `.gitignore` 中，不会被提交到 Git）：
+- macOS / Linux：
+  ```bash
+  cp profiles.example.yaml profiles.yaml
+  ```
+- Windows (PowerShell)：
+  ```powershell
+  Copy-Item profiles.example.yaml profiles.yaml
+  ```
+
+编辑 `profiles.yaml` 填入真实数据库连接信息（密码建议使用单引号 `'...'` 包裹，避免特殊字符被 YAML 误解析）。
+
 如果已有旧版导出的 JSON 配置，可直接转换：
 ```bash
-python tools/profiles_convert.py import-json --json your_profiles.json --out profiles.yaml
+uv run python tools/profiles_convert.py import-json --json your_profiles.json --out profiles.yaml
 ```
 
-3. 启动应用（macOS / Windows 通用）
+### 4. 启动应用（macOS / Windows 通用）
 ```bash
 uv run python src/bridge_server.py
 ```
-（或激活虚拟环境后运行 `python src/bridge_server.py`；服务会自动打开默认浏览器访问 `http://127.0.0.1:8765/`，按 `Ctrl+C` 停止。如需不自动弹窗，可附加 `--no-browser`，修改端口可加 `--port 9000`。）
+（若使用标准 `venv`，在激活虚拟环境后运行 `python src/bridge_server.py`。）
+
+启动后会自动打开默认浏览器访问 `http://127.0.0.1:8765/`，在终端按 `Ctrl+C` 停止服务。
+- 不自动打开浏览器：`uv run python src/bridge_server.py --no-browser`
+- 指定其他端口：`uv run python src/bridge_server.py --port 9000`
