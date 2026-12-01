@@ -150,6 +150,10 @@ class DataStore:
             return updated
 
     def delete_task(self, task_id):
+        # TODO: [#待做task] 删任务联动清磁盘 + 运行记录清理：
+        # 1. delete_task() 移除任务后，先确保没有运行中的协调线程，再用 shutil.rmtree(self.results_dir / str(task_id), ignore_errors=True) 删除对应的结果目录，避免产生孤儿目录。
+        # 2. 新增 delete_run(task_id, run_id)：获取 run 锁并校验 status != "running" 后，删除对应的 run_dir(task_id, run_id)。
+        # 3. 新增 cleanup_orphan_results() / prune_old_runs()：扫描 results_dir 下不在 tasks.json 中的孤儿目录，或按任务只保留最近 N 次运行。
         with self._tasks_lock:
             tasks = self.list_tasks()
             new_tasks = [t for t in tasks if t["id"] != task_id]

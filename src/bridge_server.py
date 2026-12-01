@@ -387,6 +387,9 @@ def make_handler_class(ctx: AppContext):
         def do_DELETE(self):
             # TODO: [FastAPI 迁移思路 - DELETE 路由]
             # 改写为 @app.delete("/api/tasks/{task_id}")：先暂停该任务下 running 状态的运行，再删除任务；不存在时抛出 HTTPException(status_code=404, detail="任务不存在")。
+            # TODO: [#待做task] 补充运行记录删除与结果目录清理接口：
+            # 1. 新增 DELETE /api/tasks/{task_id}/runs/{run_id}：若该 run 正在运行先返回 409 或先暂停，再调用 store.delete_run() 删除磁盘目录并返回最新 disk_usage_bytes。
+            # 2. 新增 POST /api/results/cleanup：一键清理已删任务遗留的孤儿目录或过期运行缓存，避免 data/results/ 无限堆积。
             path = urlparse(self.path).path
             m_task = re.fullmatch(r"/api/tasks/([^/]+)", path)
             if not m_task:

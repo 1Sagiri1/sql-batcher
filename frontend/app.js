@@ -583,6 +583,8 @@ function renderTaskRunsList(task) {
   // 1. 拆分结构：把当前 .run-row 改成「顶部一行（左边 run-row-title，右边 run-row-actions）」+「底部统计/报错区」，确保无论报错多长，“继续”按钮和折叠按钮都固定在卡片右上角相邻位置。
   // 2. 报错折叠：不再把很长的 pause_reason 直接拼进 .run-row-meta；当 run.pause_reason 存在（尤其超长/含多行 SQL 报错）时，在 .run-row-actions 里“继续”按钮旁边增加一个「展开报错 / 收起报错」按钮（如 data-run-act="toggle-reason"）。
   // 3. 折叠交互：默认折叠（仅展示简短摘要或首行提示），根据 state.expandedRunReasons.has(run.run_id) 决定是否渲染完整报错块（记得继续用 escapeHtml 防止 XSS）。
+  // TODO: [#待做task] 运行记录删除与清理入口：
+  // - 在非 running 状态的 run-row 右上角增加「删除」按钮（data-run-act="delete-run"），以及在历史记录区或顶部磁盘占用徽章旁增加「清理缓存/孤儿目录」按钮。
   const runs = task?.runs || [];
   if (runs.length === 0) {
     els.taskRunsList.innerHTML = '<div class="muted-hint">暂无历史运行记录，点击“运行”或“新建运行”开始。</div>';
@@ -710,6 +712,7 @@ async function onTaskGridClick(event) {
 
 async function onRunsListClick(event) {
   // TODO: [#待做task] 补充折叠按钮点击分支：当 act === "toggle-reason" 时切换 state.expandedRunReasons 中的 runId，并重新调用 renderTaskRunsList(task)
+  // TODO: [#待做task] 补充删除运行记录分支：当 act === "delete-run" 时弹出确认后调用 DELETE /api/tasks/{task_id}/runs/{run_id}，并刷新任务列表与右上角 diskUsageBadge
   const btn = event.target.closest("button[data-run-act]");
   if (!btn) return;
   const task = getActiveTask();
