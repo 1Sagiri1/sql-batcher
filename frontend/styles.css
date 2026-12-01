@@ -811,6 +811,9 @@ textarea {
   gap: 8px;
 }
 
+/* TODO: [#待做task] 历史运行记录卡片布局与长报错折叠样式思路：
+   1. 将 .run-row 从 align-items: center 改为纵向/顶部对齐结构（如顶部 .run-row-head 使用 flex + justify-content: space-between + align-items: flex-start），保证右上角的“继续”按钮与“折叠/展开”按钮始终贴顶对齐、相邻排列，不再随报错变长而掉到卡片中间。
+   2. 新增报错详情容器样式（如 .run-row-error），设置 pre-wrap / break-all 防止超长 SQL 参数撑破横向宽度，并可配合 max-height + overflow-y: auto 控制展开后的最大高度。 */
 .run-row {
   border: 1px solid var(--line);
   border-radius: 8px;

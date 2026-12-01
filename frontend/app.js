@@ -20,6 +20,7 @@ const state = {
   diskUsageBytes: 0,
   pollTimer: null,
   saveTimers: new Map()
+  // TODO: [#待做task] 报错长文本折叠：在这里补充状态字段（例如 expandedRunReasons: new Set()）记录已展开的 run_id，避免轮询重渲染 renderTaskRunsList() 时折叠状态被重置
 };
 
 const els = {
@@ -578,6 +579,10 @@ function renderTaskDetail() {
 }
 
 function renderTaskRunsList(task) {
+  // TODO: [#待做task] 历史运行记录报错折叠 + 右上角操作按钮布局思路：
+  // 1. 拆分结构：把当前 .run-row 改成「顶部一行（左边 run-row-title，右边 run-row-actions）」+「底部统计/报错区」，确保无论报错多长，“继续”按钮和折叠按钮都固定在卡片右上角相邻位置。
+  // 2. 报错折叠：不再把很长的 pause_reason 直接拼进 .run-row-meta；当 run.pause_reason 存在（尤其超长/含多行 SQL 报错）时，在 .run-row-actions 里“继续”按钮旁边增加一个「展开报错 / 收起报错」按钮（如 data-run-act="toggle-reason"）。
+  // 3. 折叠交互：默认折叠（仅展示简短摘要或首行提示），根据 state.expandedRunReasons.has(run.run_id) 决定是否渲染完整报错块（记得继续用 escapeHtml 防止 XSS）。
   const runs = task?.runs || [];
   if (runs.length === 0) {
     els.taskRunsList.innerHTML = '<div class="muted-hint">暂无历史运行记录，点击“运行”或“新建运行”开始。</div>';
@@ -704,6 +709,7 @@ async function onTaskGridClick(event) {
 }
 
 async function onRunsListClick(event) {
+  // TODO: [#待做task] 补充折叠按钮点击分支：当 act === "toggle-reason" 时切换 state.expandedRunReasons 中的 runId，并重新调用 renderTaskRunsList(task)
   const btn = event.target.closest("button[data-run-act]");
   if (!btn) return;
   const task = getActiveTask();
