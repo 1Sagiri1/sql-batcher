@@ -1,8 +1,17 @@
 const THEME_STORAGE_KEY = "sql_batcher_theme";
+const PROFILE_COLLAPSED_KEY = "sql_batcher_profile_collapsed";
+const FILE_COLLAPSED_KEY = "sql_batcher_file_collapsed";
+const PARAMS_OPEN_KEY = "sql_batcher_params_open";
 const LARGE_ROW_THRESHOLD = 200000;
 const EXCEL_MAX_DATA_ROWS = 1048575;
 const XLSX_CDN = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm";
 const DUCKDB_CDN = "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
+
+const ICONS = {
+  play: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>',
+  pause: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>',
+  download: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>'
+};
 
 let XLSX = null;
 let duckdb = null;
@@ -12,10 +21,14 @@ const state = {
   profileLoadError: "",
   activeProfileId: "",
   profileTestResults: {},
+  profileCollapsed: false,
+  fileCollapsed: false,
   fileContexts: [],
   activeFileId: "",
+  isImportingFile: false,
   tasks: [],
   activeTaskId: "",
+  startingTaskIds: new Set(),
   settings: { global_max_workers: 16 },
   diskUsageBytes: 0,
   pollTimer: null,
@@ -27,6 +40,10 @@ const els = {
   appHealth: document.getElementById("appHealth"),
   themeToggleBtn: document.getElementById("themeToggleBtn"),
   diskUsageBadge: document.getElementById("diskUsageBadge"),
+  profileSection: document.getElementById("profileSection"),
+  profileSummaryMeta: document.getElementById("profileSummaryMeta"),
+  profileBody: document.getElementById("profileBody"),
+  toggleProfileBodyBtn: document.getElementById("toggleProfileBodyBtn"),
   reloadProfilesBtn: document.getElementById("reloadProfilesBtn"),
   profileLoadAlert: document.getElementById("profileLoadAlert"),
   profileTabs: document.getElementById("profileTabs"),
@@ -38,10 +55,17 @@ const els = {
   roProfileDatabase: document.getElementById("roProfileDatabase"),
   testProfileBtn: document.getElementById("testProfileBtn"),
   testProfileStatus: document.getElementById("testProfileStatus"),
+  fileSection: document.getElementById("fileSection"),
+  fileBody: document.getElementById("fileBody"),
+  fileWorkbench: document.getElementById("fileWorkbench"),
+  toggleFileBodyBtn: document.getElementById("toggleFileBodyBtn"),
+  fileUploadLabel: document.getElementById("fileUploadLabel"),
   dataFileInput: document.getElementById("dataFileInput"),
   dropZone: document.getElementById("dropZone"),
+  dropZoneText: document.getElementById("dropZoneText"),
   fileMeta: document.getElementById("fileMeta"),
   importedFilesList: document.getElementById("importedFilesList"),
+  sheetSelectWrap: document.getElementById("sheetSelectWrap"),
   sheetSelect: document.getElementById("sheetSelect"),
   previewTable: document.getElementById("previewTable"),
   selectedColumnMeta: document.getElementById("selectedColumnMeta"),
@@ -54,6 +78,7 @@ const els = {
   globalProgressMeta: document.getElementById("globalProgressMeta"),
   taskGrid: document.getElementById("taskGrid"),
   taskDetailPanel: document.getElementById("taskDetailPanel"),
+  taskDetailEmpty: document.getElementById("taskDetailEmpty"),
   detailTaskTitle: document.getElementById("detailTaskTitle"),
   detailSaveHint: document.getElementById("detailSaveHint"),
   detailRunBtn: document.getElementById("detailRunBtn"),
@@ -62,14 +87,25 @@ const els = {
   detailName: document.getElementById("detailName"),
   detailProfileId: document.getElementById("detailProfileId"),
   detailFileId: document.getElementById("detailFileId"),
+  detailFileColumnHint: document.getElementById("detailFileColumnHint"),
+  advancedParamsDetails: document.getElementById("advancedParamsDetails"),
+  paramsSummaryText: document.getElementById("paramsSummaryText"),
   detailBatchSize: document.getElementById("detailBatchSize"),
   detailConcurrency: document.getElementById("detailConcurrency"),
   detailMaxRetries: document.getElementById("detailMaxRetries"),
   detailExportType: document.getElementById("detailExportType"),
+  csvEncodingField: document.getElementById("csvEncodingField"),
   detailCsvEncoding: document.getElementById("detailCsvEncoding"),
+  xlsxRowsField: document.getElementById("xlsxRowsField"),
   detailXlsxSheetRows: document.getElementById("detailXlsxSheetRows"),
   detailSql: document.getElementById("detailSql"),
-  taskRunsList: document.getElementById("taskRunsList")
+  detailSqlHint: document.getElementById("detailSqlHint"),
+  taskRunsList: document.getElementById("taskRunsList"),
+  confirmDialog: document.getElementById("confirmDialog"),
+  confirmDialogTitle: document.getElementById("confirmDialogTitle"),
+  confirmDialogDesc: document.getElementById("confirmDialogDesc"),
+  confirmCancelBtn: document.getElementById("confirmCancelBtn"),
+  confirmOkBtn: document.getElementById("confirmOkBtn")
 };
 
 boot();
@@ -77,6 +113,7 @@ boot();
 async function boot() {
   try {
     initTheme();
+    initDisclosures();
     bindEvents();
     await Promise.all([fetchProfiles(), fetchSettings(), fetchTasks()]);
     renderProfiles();
@@ -124,10 +161,137 @@ function toggleTheme() {
   applyTheme(current === "dark" ? "light" : "dark", true);
 }
 
-function bindEvents() {
-  if (els.themeToggleBtn) {
-    els.themeToggleBtn.addEventListener("click", toggleTheme);
+function initDisclosures() {
+  try {
+    state.profileCollapsed = localStorage.getItem(PROFILE_COLLAPSED_KEY) === "1";
+    state.fileCollapsed = localStorage.getItem(FILE_COLLAPSED_KEY) === "1";
+    if (els.advancedParamsDetails && localStorage.getItem(PARAMS_OPEN_KEY) === "1") {
+      els.advancedParamsDetails.open = true;
+    }
+  } catch (_) {}
+  applyProfileCollapse(state.profileCollapsed, false);
+  applyFileCollapse(state.fileCollapsed, false);
+}
+
+function setToggleLabel(btn, text) {
+  if (!btn) return;
+  const span = btn.querySelector(".toggle-label");
+  if (span) span.textContent = text;
+  else btn.textContent = text;
+}
+
+function setButtonLabel(btn, text) {
+  if (!btn) return;
+  const span = btn.querySelector("span:last-of-type");
+  if (span) span.textContent = text;
+  else btn.textContent = text;
+}
+
+function applyProfileCollapse(collapsed, persist = true) {
+  state.profileCollapsed = Boolean(collapsed);
+  els.profileBody?.classList.toggle("hidden", state.profileCollapsed);
+  els.profileSection?.classList.toggle("is-collapsed", state.profileCollapsed);
+  if (els.toggleProfileBodyBtn) {
+    els.toggleProfileBodyBtn.setAttribute("aria-expanded", state.profileCollapsed ? "false" : "true");
+    setToggleLabel(els.toggleProfileBodyBtn, state.profileCollapsed ? "展开详情" : "收起详情");
   }
+  if (persist) {
+    try {
+      localStorage.setItem(PROFILE_COLLAPSED_KEY, state.profileCollapsed ? "1" : "0");
+    } catch (_) {}
+  }
+}
+
+function applyFileCollapse(collapsed, persist = true) {
+  const hasFiles = state.fileContexts.length > 0;
+  state.fileCollapsed = hasFiles ? Boolean(collapsed) : false;
+  els.fileBody?.classList.toggle("hidden", state.fileCollapsed);
+  if (els.toggleFileBodyBtn) {
+    els.toggleFileBodyBtn.classList.toggle("hidden", !hasFiles);
+    els.toggleFileBodyBtn.setAttribute("aria-expanded", state.fileCollapsed ? "false" : "true");
+    setToggleLabel(els.toggleFileBodyBtn, state.fileCollapsed ? "展开预览" : "收起预览");
+  }
+  if (persist && hasFiles) {
+    try {
+      localStorage.setItem(FILE_COLLAPSED_KEY, state.fileCollapsed ? "1" : "0");
+    } catch (_) {}
+  }
+}
+
+async function withButtonBusy(btn, fn) {
+  if (!btn) return fn();
+  if (btn.getAttribute("aria-busy") === "true") return;
+  const prevDisabled = btn.disabled;
+  btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  try {
+    return await fn();
+  } finally {
+    btn.removeAttribute("aria-busy");
+    btn.disabled = prevDisabled;
+  }
+}
+
+function showConfirmDialog({ title = "确认操作", message = "", confirmText = "确认" }) {
+  const dialog = els.confirmDialog;
+  if (!dialog || typeof dialog.showModal !== "function") {
+    return Promise.resolve(window.confirm(message || title));
+  }
+  els.confirmDialogTitle.textContent = title;
+  els.confirmDialogDesc.textContent = message;
+  els.confirmOkBtn.textContent = confirmText;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (dialog.open) dialog.close();
+      resolve(result);
+    };
+    const onOk = () => finish(true);
+    const onCancel = () => finish(false);
+    const onDialogCancel = (event) => {
+      event.preventDefault();
+      finish(false);
+    };
+    const onBackdropClick = (event) => {
+      if (event.target === dialog) finish(false);
+    };
+    const cleanup = () => {
+      els.confirmOkBtn.removeEventListener("click", onOk);
+      els.confirmCancelBtn.removeEventListener("click", onCancel);
+      dialog.removeEventListener("cancel", onDialogCancel);
+      dialog.removeEventListener("click", onBackdropClick);
+    };
+
+    els.confirmOkBtn.addEventListener("click", onOk);
+    els.confirmCancelBtn.addEventListener("click", onCancel);
+    dialog.addEventListener("cancel", onDialogCancel);
+    dialog.addEventListener("click", onBackdropClick);
+    dialog.showModal();
+    els.confirmCancelBtn.focus();
+  });
+}
+
+function bindEvents() {
+  els.themeToggleBtn?.addEventListener("click", toggleTheme);
+
+  els.toggleProfileBodyBtn?.addEventListener("click", () => {
+    applyProfileCollapse(!state.profileCollapsed, true);
+  });
+
+  els.toggleFileBodyBtn?.addEventListener("click", () => {
+    applyFileCollapse(!state.fileCollapsed, true);
+  });
+
+  els.advancedParamsDetails?.addEventListener("toggle", () => {
+    try {
+      localStorage.setItem(PARAMS_OPEN_KEY, els.advancedParamsDetails.open ? "1" : "0");
+    } catch (_) {}
+  });
+
   els.reloadProfilesBtn.addEventListener("click", reloadProfilesAndTest);
   els.testProfileBtn.addEventListener("click", testActiveProfileConnection);
 
@@ -138,16 +302,43 @@ function bindEvents() {
     renderProfiles();
   });
 
+  els.profileTabs.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    const tabs = Array.from(els.profileTabs.querySelectorAll(".tab"));
+    if (tabs.length < 2) return;
+    event.preventDefault();
+    const currentIdx = Math.max(0, tabs.findIndex((t) => t.dataset.id === state.activeProfileId));
+    const delta = event.key === "ArrowRight" ? 1 : -1;
+    const nextTab = tabs[(currentIdx + delta + tabs.length) % tabs.length];
+    if (nextTab) {
+      state.activeProfileId = nextTab.dataset.id || "";
+      renderProfiles();
+      const refocused = els.profileTabs.querySelector(`.tab[data-id="${CSS.escape(state.activeProfileId)}"]`);
+      if (refocused) refocused.focus();
+    }
+  });
+
   els.dataFileInput.addEventListener("change", async (event) => {
     const [file] = event.target.files || [];
     if (file) await importDataFile(file);
     event.target.value = "";
   });
 
+  els.dropZone.addEventListener("click", () => {
+    if (!state.isImportingFile) els.dataFileInput.click();
+  });
+
+  els.dropZone.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!state.isImportingFile) els.dataFileInput.click();
+    }
+  });
+
   ["dragenter", "dragover"].forEach((type) => {
     els.dropZone.addEventListener(type, (event) => {
       event.preventDefault();
-      els.dropZone.classList.add("dragging");
+      if (!state.isImportingFile) els.dropZone.classList.add("dragging");
     });
   });
 
@@ -159,6 +350,7 @@ function bindEvents() {
   });
 
   els.dropZone.addEventListener("drop", async (event) => {
+    if (state.isImportingFile) return;
     const [file] = event.dataTransfer?.files || [];
     if (file) await importDataFile(file);
   });
@@ -170,6 +362,8 @@ function bindEvents() {
       fileCtx.hasHeader = input.value === "true";
       renderSheetPreview();
       renderImportedFiles();
+      renderTaskGrid();
+      renderTaskFileColumnHint(getActiveTask());
     });
   });
 
@@ -184,12 +378,18 @@ function bindEvents() {
   els.previewTable.addEventListener("click", (event) => {
     const th = event.target.closest("th[data-col-index]");
     if (!th) return;
-    const fileCtx = getActiveFileContext();
-    if (!fileCtx) return;
-    fileCtx.selectedColumnIndex = Number(th.dataset.colIndex);
-    renderSheetPreview();
-    renderImportedFiles();
-    renderTaskGrid();
+    selectPreviewColumn(Number(th.dataset.colIndex));
+  });
+
+  els.previewTable.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const th = event.target.closest("th[data-col-index]");
+    if (!th) return;
+    event.preventDefault();
+    const colIdx = Number(th.dataset.colIndex);
+    selectPreviewColumn(colIdx);
+    const refocused = els.previewTable.querySelector(`th[data-col-index="${colIdx}"]`);
+    if (refocused) refocused.focus();
   });
 
   els.importedFilesList.addEventListener("click", (event) => {
@@ -205,17 +405,65 @@ function bindEvents() {
     setActiveFile(row.dataset.fileId || "");
   });
 
+  els.importedFilesList.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.target.closest("[data-file-del-id]")) return;
+    const row = event.target.closest("[data-file-id]");
+    if (!row) return;
+    event.preventDefault();
+    setActiveFile(row.dataset.fileId || "");
+  });
+
+  els.globalMaxWorkersInput.addEventListener("input", syncConcurrencyDirtyState);
+  els.globalMaxWorkersInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      saveGlobalSettings();
+    }
+  });
   els.saveGlobalWorkersBtn.addEventListener("click", saveGlobalSettings);
   els.addTaskBtn.addEventListener("click", createNewTask);
   els.runAllBtn.addEventListener("click", runAllTasksInParallel);
 
   els.taskGrid.addEventListener("click", onTaskGridClick);
+  els.taskGrid.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.target.closest("button")) return;
+    const tile = event.target.closest(".task-tile[data-task-id]");
+    if (!tile) return;
+    event.preventDefault();
+    const id = tile.dataset.taskId || "";
+    state.activeTaskId = id;
+    renderTaskGrid();
+    renderTaskDetail();
+    const refocused = els.taskGrid.querySelector(`.task-tile[data-task-id="${CSS.escape(id)}"]`);
+    if (refocused) refocused.focus();
+  });
+
   els.detailRunBtn.addEventListener("click", () => {
     if (state.activeTaskId) startNewRun(state.activeTaskId);
   });
   els.deleteActiveTaskBtn.addEventListener("click", () => {
     if (state.activeTaskId) deleteTask(state.activeTaskId);
   });
+
+  if (els.detailFileColumnHint) {
+    els.detailFileColumnHint.addEventListener("click", (event) => {
+      const btn = event.target.closest("button[data-hint-act]");
+      if (!btn) return;
+      const act = btn.dataset.hintAct;
+      if (act === "focus-file") {
+        const fileId = btn.dataset.fileId || "";
+        if (fileId) setActiveFile(fileId);
+        applyFileCollapse(false, true);
+        els.fileSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (act === "pick-file") {
+        applyFileCollapse(false, true);
+        els.fileSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (!state.isImportingFile) els.dataFileInput.click();
+      }
+    });
+  }
 
   const detailInputs = [
     els.detailName,
@@ -235,6 +483,16 @@ function bindEvents() {
   });
 
   els.taskRunsList.addEventListener("click", onRunsListClick);
+}
+
+function selectPreviewColumn(colIndex) {
+  const fileCtx = getActiveFileContext();
+  if (!fileCtx || Number.isNaN(colIndex)) return;
+  fileCtx.selectedColumnIndex = colIndex;
+  renderSheetPreview();
+  renderImportedFiles();
+  renderTaskGrid();
+  renderTaskFileColumnHint(getActiveTask());
 }
 
 // --- API Helpers ---
@@ -271,6 +529,7 @@ async function fetchSettings() {
   if (els.globalMaxWorkersInput) {
     els.globalMaxWorkersInput.value = String(state.settings.global_max_workers || 16);
   }
+  syncConcurrencyDirtyState();
   renderDiskUsage();
 }
 
@@ -302,11 +561,19 @@ function renderProfiles() {
   } else {
     els.profileTabs.innerHTML = state.profiles
       .map((profile) => {
-        const active = profile.id === state.activeProfileId ? "active" : "";
+        const isActive = profile.id === state.activeProfileId;
+        const active = isActive ? "active" : "";
         const testRes = state.profileTestResults[profile.id];
         const dotClass = testRes ? (testRes.ok ? "ok" : "err") : "";
-        return `<button type="button" class="tab ${active}" data-id="${escapeAttr(profile.id)}">
-          <span class="dot ${dotClass}"></span>
+        return `<button
+          type="button"
+          role="tab"
+          aria-selected="${isActive ? "true" : "false"}"
+          tabindex="${isActive ? "0" : "-1"}"
+          class="tab ${active}"
+          data-id="${escapeAttr(profile.id)}"
+        >
+          <span class="dot ${dotClass}" aria-hidden="true"></span>
           ${escapeHtml(profile.name || profile.id)}
         </button>`;
       })
@@ -321,22 +588,34 @@ function renderProfiles() {
     els.roProfilePort.textContent = "-";
     els.roProfileUser.textContent = "-";
     els.roProfileDatabase.textContent = "-";
+    if (els.profileSummaryMeta) {
+      els.profileSummaryMeta.textContent = "暂无配置 · 请检查 profiles.yaml";
+    }
+    els.testProfileBtn.disabled = true;
     setProfileTestStatus("未测试", "");
     return;
   }
 
+  els.testProfileBtn.disabled = false;
+  const dbLabel = profile.dbType === "clickhouse" ? "ClickHouse" : "MySQL";
   els.roProfileName.textContent = `${profile.name} (${profile.id})`;
-  els.roProfileType.textContent = profile.dbType === "clickhouse" ? "ClickHouse" : "MySQL";
+  els.roProfileType.textContent = dbLabel;
   els.roProfileHost.textContent = profile.host || "-";
   els.roProfilePort.textContent = profile.port || "-";
   els.roProfileUser.textContent = profile.username || "-";
   els.roProfileDatabase.textContent = profile.database || "-";
 
   const testRes = state.profileTestResults[profile.id];
+  const statusShort = !testRes ? "未测试" : (testRes.ok ? "测试通过" : "测试失败");
+  if (els.profileSummaryMeta) {
+    els.profileSummaryMeta.textContent =
+      `共 ${state.profiles.length} 组只读配置 · 当前: ${profile.name} (${dbLabel} · ${statusShort})`;
+  }
+
   if (!testRes) {
     setProfileTestStatus("未测试", "");
   } else {
-    setProfileTestStatus(testRes.ok ? "连接成功" : `连接失败: ${testRes.message}`, testRes.ok ? "ok" : "err");
+    setProfileTestStatus(testRes.ok ? "测试通过" : `测试失败: ${testRes.message}`, testRes.ok ? "ok" : "err");
   }
 }
 
@@ -346,66 +625,81 @@ function setProfileTestStatus(text, statusClass) {
 }
 
 async function reloadProfilesAndTest() {
-  els.reloadProfilesBtn.disabled = true;
-  els.reloadProfilesBtn.textContent = "重新加载并测试中...";
-  try {
-    const data = await apiRequest("/api/profiles/reload", { method: "POST", body: "{}" });
-    state.profiles = data.profiles || [];
-    state.profileLoadError = data.load_error || "";
-    state.profileTestResults = data.test_results || {};
-    if (!state.profiles.some((p) => p.id === state.activeProfileId)) {
-      state.activeProfileId = state.profiles[0]?.id || "";
+  await withButtonBusy(els.reloadProfilesBtn, async () => {
+    setButtonLabel(els.reloadProfilesBtn, "重载并测试中...");
+    try {
+      const data = await apiRequest("/api/profiles/reload", { method: "POST", body: "{}" });
+      state.profiles = data.profiles || [];
+      state.profileLoadError = data.load_error || "";
+      state.profileTestResults = data.test_results || {};
+      if (!state.profiles.some((p) => p.id === state.activeProfileId)) {
+        state.activeProfileId = state.profiles[0]?.id || "";
+      }
+      const total = state.profiles.length;
+      const okCount = Object.values(state.profileTestResults).filter((r) => r.ok).length;
+      showToast(`配置已重载：${okCount}/${total} 组配置测试通过`, okCount === total ? "ok" : "warn");
+      await fetchTasks();
+      renderProfiles();
+      renderTaskGrid();
+      renderTaskDetail();
+    } catch (error) {
+      showToast(`重载失败: ${safeErrorMessage(error)}`, "err");
+    } finally {
+      setButtonLabel(els.reloadProfilesBtn, "重载并测试全部");
     }
-    const total = state.profiles.length;
-    const okCount = Object.values(state.profileTestResults).filter((r) => r.ok).length;
-    showToast(`配置已重载：${okCount}/${total} 个连接测试成功`, okCount === total ? "ok" : "warn");
-    await fetchTasks();
-    renderProfiles();
-    renderTaskGrid();
-    renderTaskDetail();
-  } catch (error) {
-    showToast(`重载失败: ${safeErrorMessage(error)}`, "err");
-  } finally {
-    els.reloadProfilesBtn.disabled = false;
-    els.reloadProfilesBtn.textContent = "重新加载配置并测试";
-  }
+  });
 }
 
 async function testActiveProfileConnection() {
   const profile = getActiveProfile();
   if (!profile) return;
-  setProfileTestStatus("测试中...", "");
-  try {
-    const data = await apiRequest(`/api/profiles/${encodeURIComponent(profile.id)}/test`, {
-      method: "POST",
-      body: "{}"
-    });
-    state.profileTestResults[profile.id] = { ok: Boolean(data.ok), message: data.message || "连接成功" };
-  } catch (error) {
-    state.profileTestResults[profile.id] = { ok: false, message: safeErrorMessage(error) };
-  }
-  renderProfiles();
+  await withButtonBusy(els.testProfileBtn, async () => {
+    setProfileTestStatus("正在测试...", "");
+    try {
+      const data = await apiRequest(`/api/profiles/${encodeURIComponent(profile.id)}/test`, {
+        method: "POST",
+        body: "{}"
+      });
+      state.profileTestResults[profile.id] = { ok: Boolean(data.ok), message: data.message || "测试通过" };
+    } catch (error) {
+      state.profileTestResults[profile.id] = { ok: false, message: safeErrorMessage(error) };
+    }
+    renderProfiles();
+  });
 }
 
 // --- Settings & Disk ---
+function syncConcurrencyDirtyState() {
+  if (!els.globalMaxWorkersInput || !els.saveGlobalWorkersBtn) return;
+  const saved = Number(state.settings.global_max_workers || 16);
+  const current = clampInt(els.globalMaxWorkersInput.value, 1, 64, saved);
+  const isDirty = current !== saved;
+  els.saveGlobalWorkersBtn.disabled = !isDirty;
+  els.saveGlobalWorkersBtn.classList.toggle("btn-soft-brand", isDirty);
+  els.saveGlobalWorkersBtn.classList.toggle("btn-quiet", !isDirty);
+}
+
 async function saveGlobalSettings() {
   const val = clampInt(els.globalMaxWorkersInput.value, 1, 64, 16);
   els.globalMaxWorkersInput.value = String(val);
-  try {
-    const data = await apiRequest("/api/settings", {
-      method: "PUT",
-      body: JSON.stringify({ global_max_workers: val })
-    });
-    state.settings = data.settings;
-    showToast(`全局并发上限已更新为 ${val}`, "ok");
-  } catch (error) {
-    showToast(`设置失败: ${safeErrorMessage(error)}`, "err");
-  }
+  await withButtonBusy(els.saveGlobalWorkersBtn, async () => {
+    try {
+      const data = await apiRequest("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify({ global_max_workers: val })
+      });
+      state.settings = data.settings;
+      showToast(`全局并发上限已更新为 ${val}`, "ok");
+    } catch (error) {
+      showToast(`设置失败: ${safeErrorMessage(error)}`, "err");
+    }
+  });
+  syncConcurrencyDirtyState();
 }
 
 function renderDiskUsage() {
   if (els.diskUsageBadge) {
-    els.diskUsageBadge.textContent = `结果占用: ${formatBytes(state.diskUsageBytes)}`;
+    els.diskUsageBadge.textContent = `结果占用 ${formatBytes(state.diskUsageBytes)}`;
   }
 }
 
@@ -430,57 +724,79 @@ function resolveTaskFileContext(task) {
   return null;
 }
 
+function getSelectedColumnLabel(fileCtx) {
+  if (!fileCtx || fileCtx.selectedColumnIndex === null) return "";
+  const idx = fileCtx.selectedColumnIndex;
+  const sheet = fileCtx.sheets[fileCtx.activeSheetIndex || 0] || fileCtx.sheets[0];
+  const headerRow = sheet?.previewRows?.[0] || [];
+  const colName = fileCtx.hasHeader
+    ? String(headerRow[idx] ?? `col_${idx + 1}`).trim() || `col_${idx + 1}`
+    : `col_${idx + 1}`;
+  return `第 ${idx + 1} 列 (${colName})`;
+}
+
 async function createNewTask() {
   const defaultProfileId = state.activeProfileId || state.profiles[0]?.id || "";
   const activeFile = getActiveFileContext();
-  try {
-    const data = await apiRequest("/api/tasks", {
-      method: "POST",
-      body: JSON.stringify({
-        name: `任务 ${state.tasks.length + 1}`,
-        profile_id: defaultProfileId,
-        file_name: activeFile ? activeFile.fileName : ""
-      })
-    });
-    const newTask = data.task;
-    if (activeFile) newTask.localFileId = activeFile.id;
-    state.tasks.push(newTask);
-    state.activeTaskId = newTask.id;
-    renderTaskGrid();
-    renderTaskDetail();
-  } catch (error) {
-    showToast(`新增任务失败: ${safeErrorMessage(error)}`, "err");
-  }
+  await withButtonBusy(els.addTaskBtn, async () => {
+    try {
+      const data = await apiRequest("/api/tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          name: `任务 ${state.tasks.length + 1}`,
+          profile_id: defaultProfileId,
+          file_name: activeFile ? activeFile.fileName : ""
+        })
+      });
+      const newTask = data.task;
+      if (activeFile) newTask.localFileId = activeFile.id;
+      state.tasks.push(newTask);
+      state.activeTaskId = newTask.id;
+      renderTaskGrid();
+      renderTaskDetail();
+      els.detailName?.focus();
+    } catch (error) {
+      showToast(`新增任务失败: ${safeErrorMessage(error)}`, "err");
+    }
+  });
 }
 
 async function deleteTask(taskId) {
   const task = state.tasks.find((t) => t.id === taskId);
   if (!task) return;
-  const ok = window.confirm(`确认删除任务「${task.name}」？（已落盘的历史运行结果文件仍保留在 data/results/ 中）`);
+  const ok = await showConfirmDialog({
+    title: `删除任务「${task.name}」`,
+    message: "删除后将从任务列表移除，已落盘的历史运行结果文件仍保留在 data/results/ 目录中。",
+    confirmText: "确认删除"
+  });
   if (!ok) return;
-  try {
-    await apiRequest(`/api/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" });
-    state.tasks = state.tasks.filter((t) => t.id !== taskId);
-    if (state.activeTaskId === taskId) {
-      state.activeTaskId = state.tasks[0]?.id || "";
+
+  await withButtonBusy(els.deleteActiveTaskBtn, async () => {
+    try {
+      await apiRequest(`/api/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" });
+      state.tasks = state.tasks.filter((t) => t.id !== taskId);
+      if (state.activeTaskId === taskId) {
+        state.activeTaskId = state.tasks[0]?.id || "";
+      }
+      renderTaskGrid();
+      renderTaskDetail();
+      renderGlobalProgress();
+      showToast("任务已删除", "ok");
+    } catch (error) {
+      showToast(`删除失败: ${safeErrorMessage(error)}`, "err");
     }
-    renderTaskGrid();
-    renderTaskDetail();
-    renderGlobalProgress();
-    showToast("任务已删除", "ok");
-  } catch (error) {
-    showToast(`删除失败: ${safeErrorMessage(error)}`, "err");
-  }
+  });
 }
 
 function renderTaskGrid() {
   if (state.tasks.length === 0) {
-    els.taskGrid.innerHTML = '<div class="muted-hint">暂无任务，点击“新增任务”开始。</div>';
+    els.taskGrid.innerHTML = '<div class="task-empty-hint">暂无任务，点击右上角「新增任务」开始。</div>';
     return;
   }
   els.taskGrid.innerHTML = state.tasks
     .map((task) => {
-      const selected = task.id === state.activeTaskId ? "selected" : "";
+      const isSelected = task.id === state.activeTaskId;
+      const selected = isSelected ? "selected" : "";
       const latest = getLatestRun(task);
       const statusInfo = formatRunStatus(latest);
       const percent = computeRunPercent(latest);
@@ -491,11 +807,12 @@ function renderTaskGrid() {
           ? profile.name
           : task.profile_id || "未选配置";
       const fileCtx = resolveTaskFileContext(task);
+      const colLabel = getSelectedColumnLabel(fileCtx);
       const fileLabel = fileCtx
-        ? `${fileCtx.fileName}${fileCtx.selectedColumnIndex === null ? " (未选列)" : ""}`
+        ? `${fileCtx.fileName} · ${colLabel || "未选批处理列"}`
         : task.file_name
-          ? `${task.file_name} (需重新导入)`
-          : "未绑定文件";
+          ? `${task.file_name}（需重新导入）`
+          : "未绑定导入文件";
 
       const statsText = latest
         ? `查询键 ${latest.done_keys || 0}/${latest.total_keys || 0} · 结果行 ${latest.result_rows_count || 0}`
@@ -504,14 +821,19 @@ function renderTaskGrid() {
       const primaryBtn = buildTilePrimaryButton(task, latest);
 
       return `
-        <article class="task-tile ${selected}" data-task-id="${escapeAttr(task.id)}">
+        <article
+          class="task-tile ${selected}"
+          tabindex="0"
+          aria-current="${isSelected ? "true" : "false"}"
+          data-task-id="${escapeAttr(task.id)}"
+        >
           <div class="task-tile-head">
             <span class="task-tile-title">${escapeHtml(task.name)}</span>
             <span class="badge ${statusInfo.cls}" data-tile-badge="${escapeAttr(task.id)}">${escapeHtml(statusInfo.label)}</span>
           </div>
           <div class="task-tile-meta">
             <span>配置: ${escapeHtml(profileLabel)}</span>
-            <span>文件: ${escapeHtml(fileLabel)}</span>
+            <span>导入文件: ${escapeHtml(fileLabel)}</span>
           </div>
           <progress max="100" value="${percent}" data-tile-progress="${escapeAttr(task.id)}"></progress>
           <div class="task-tile-stats" data-tile-stats="${escapeAttr(task.id)}">${escapeHtml(statsText)}</div>
@@ -523,32 +845,113 @@ function renderTaskGrid() {
 }
 
 function buildTilePrimaryButton(task, latest) {
+  const isStarting = state.startingTaskIds.has(task.id);
+  if (isStarting) {
+    return `<button type="button" class="btn-sm" disabled aria-busy="true">提取查询键中...</button>`;
+  }
   if (latest && latest.status === "running") {
-    return `<button type="button" data-tile-act="pause" data-task-id="${escapeAttr(task.id)}" data-run-id="${escapeAttr(latest.run_id)}">暂停</button>`;
+    return `<button type="button" class="btn-sm" data-tile-act="pause" data-task-id="${escapeAttr(task.id)}" data-run-id="${escapeAttr(latest.run_id)}">${ICONS.pause}<span>暂停</span></button>`;
   }
   if (latest && latest.status === "paused") {
     const disabled = task.profile_missing ? "disabled" : "";
     return `
-      <button type="button" class="btn-primary" data-tile-act="resume" data-task-id="${escapeAttr(task.id)}" data-run-id="${escapeAttr(latest.run_id)}" ${disabled}>继续运行</button>
-      <button type="button" data-tile-act="run" data-task-id="${escapeAttr(task.id)}" ${disabled}>新建运行</button>
+      <button type="button" class="btn-soft-brand btn-sm" data-tile-act="resume" data-task-id="${escapeAttr(task.id)}" data-run-id="${escapeAttr(latest.run_id)}" ${disabled}>${ICONS.play}<span>继续运行</span></button>
+      <button type="button" class="btn-sm" data-tile-act="run" data-task-id="${escapeAttr(task.id)}" ${disabled}>${ICONS.play}<span>新建运行</span></button>
     `;
   }
   const disabled = task.profile_missing ? "disabled" : "";
-  return `<button type="button" class="btn-primary" data-tile-act="run" data-task-id="${escapeAttr(task.id)}" ${disabled}>运行</button>`;
+  return `<button type="button" class="btn-soft-brand btn-sm" data-tile-act="run" data-task-id="${escapeAttr(task.id)}" ${disabled}>${ICONS.play}<span>运行</span></button>`;
+}
+
+function syncDetailRunButtonState(task) {
+  if (!els.detailRunBtn || !task) return;
+  const isStarting = state.startingTaskIds.has(task.id);
+  els.detailRunBtn.disabled = Boolean(task.profile_missing) || isStarting;
+  if (isStarting) els.detailRunBtn.setAttribute("aria-busy", "true");
+  else els.detailRunBtn.removeAttribute("aria-busy");
+  setButtonLabel(els.detailRunBtn, isStarting ? "提取查询键中..." : "新建运行");
+}
+
+function syncExportFormatFields(exportType) {
+  const isXlsx = exportType === "xlsx";
+  els.csvEncodingField?.classList.toggle("hidden", isXlsx);
+  els.xlsxRowsField?.classList.toggle("hidden", !isXlsx);
+}
+
+function renderParamsSummary(task) {
+  if (!els.paramsSummaryText || !task) return;
+  const batchSize = task.batch_size || 3000;
+  const concurrency = task.concurrency || 4;
+  const retries = task.max_retries ?? 0;
+  let exportDesc = "CSV";
+  if (task.export_type === "xlsx") {
+    exportDesc = `XLSX (单表 ${task.xlsx_sheet_rows || 1000000} 行)`;
+  } else {
+    const encMap = { auto: "自动编码", utf8: "UTF-8", utf8bom: "UTF-8 BOM" };
+    exportDesc = `CSV (${encMap[task.csv_encoding] || "自动编码"})`;
+  }
+  els.paramsSummaryText.textContent =
+    `批大小 ${batchSize} · 并发 ${concurrency} · 重试 ${retries} · ${exportDesc}`;
+}
+
+function renderTaskFileColumnHint(task) {
+  if (!els.detailFileColumnHint || !task) return;
+  const fileCtx = resolveTaskFileContext(task);
+  if (fileCtx) {
+    const colLabel = getSelectedColumnLabel(fileCtx);
+    if (colLabel) {
+      els.detailFileColumnHint.className = "column-link-bar ok";
+      els.detailFileColumnHint.innerHTML =
+        `已绑定「${escapeHtml(fileCtx.fileName)}」· 批处理列：${escapeHtml(colLabel)}（浏览器内存保留）` +
+        `<button type="button" class="inline-link-btn" data-hint-act="focus-file" data-file-id="${escapeAttr(fileCtx.id)}">查看预览表</button>`;
+    } else {
+      els.detailFileColumnHint.className = "column-link-bar warn";
+      els.detailFileColumnHint.innerHTML =
+        `已绑定「${escapeHtml(fileCtx.fileName)}」，尚未选择批处理列` +
+        `<button type="button" class="inline-link-btn" data-hint-act="focus-file" data-file-id="${escapeAttr(fileCtx.id)}">去预览表选列</button>`;
+    }
+    return;
+  }
+
+  if (task.file_name) {
+    els.detailFileColumnHint.className = "column-link-bar warn";
+    els.detailFileColumnHint.innerHTML =
+      `上次绑定「${escapeHtml(task.file_name)}」，刷新页面后需重新导入并选择批处理列` +
+      `<button type="button" class="inline-link-btn" data-hint-act="pick-file">重新导入</button>`;
+    return;
+  }
+
+  els.detailFileColumnHint.className = "column-link-bar";
+  els.detailFileColumnHint.innerHTML =
+    `尚未绑定导入文件<button type="button" class="inline-link-btn" data-hint-act="pick-file">去导入文件</button>`;
+}
+
+function renderSqlPlaceholderHint(sqlText) {
+  if (!els.detailSqlHint) return;
+  const raw = String(sqlText || "");
+  const hasPlaceholder = raw.includes("{}") || raw.includes("{{values}}");
+  if (!hasPlaceholder) {
+    els.detailSqlHint.className = "field-hint warn";
+    els.detailSqlHint.textContent = "未检测到 {} 或 {{values}} 占位符，请补充后再启动运行。";
+  } else {
+    els.detailSqlHint.className = "field-hint";
+    els.detailSqlHint.textContent = "提示：编辑 SQL 仅对新建运行生效；继续已暂停的运行会复用创建时的 SQL 快照。";
+  }
 }
 
 function renderTaskDetail() {
   const task = getActiveTask();
   if (!task) {
     els.taskDetailPanel.classList.add("hidden");
+    els.taskDetailEmpty?.classList.remove("hidden");
     return;
   }
+  els.taskDetailEmpty?.classList.add("hidden");
   els.taskDetailPanel.classList.remove("hidden");
   els.detailTaskTitle.textContent = task.name || "任务详情";
   els.detailProfileWarning.classList.toggle("hidden", !task.profile_missing);
-  els.detailRunBtn.disabled = Boolean(task.profile_missing);
+  syncDetailRunButtonState(task);
 
-  // Fill profile select
   const profOpts = state.profiles
     .map((p) => `<option value="${escapeAttr(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.dbType)})</option>`)
     .join("");
@@ -557,7 +960,6 @@ function renderTaskDetail() {
     : "";
   els.detailProfileId.innerHTML = (missingOpt + profOpts) || '<option value="">无可用配置</option>';
 
-  // Fill file select
   const fileOpts = state.fileContexts
     .map((f) => `<option value="${escapeAttr(f.id)}">${escapeHtml(f.fileName)}</option>`)
     .join("");
@@ -570,11 +972,16 @@ function renderTaskDetail() {
   els.detailBatchSize.value = String(task.batch_size || 3000);
   els.detailConcurrency.value = String(task.concurrency || 4);
   els.detailMaxRetries.value = String(task.max_retries ?? 0);
-  els.detailExportType.value = task.export_type || "csv";
+  const exportType = task.export_type === "xlsx" ? "xlsx" : "csv";
+  els.detailExportType.value = exportType;
   els.detailCsvEncoding.value = task.csv_encoding || "auto";
   els.detailXlsxSheetRows.value = String(task.xlsx_sheet_rows || 1000000);
   els.detailSql.value = task.sql || "";
 
+  syncExportFormatFields(exportType);
+  renderParamsSummary(task);
+  renderTaskFileColumnHint(task);
+  renderSqlPlaceholderHint(task.sql);
   renderTaskRunsList(task);
 }
 
@@ -587,7 +994,7 @@ function renderTaskRunsList(task) {
   // - 在非 running 状态的 run-row 右上角增加「删除」按钮（data-run-act="delete-run"），以及在历史记录区或顶部磁盘占用徽章旁增加「清理缓存/孤儿目录」按钮。
   const runs = task?.runs || [];
   if (runs.length === 0) {
-    els.taskRunsList.innerHTML = '<div class="muted-hint">暂无历史运行记录，点击“运行”或“新建运行”开始。</div>';
+    els.taskRunsList.innerHTML = '<div class="runs-empty">暂无历史运行，点击「运行」或「新建运行」开始。</div>';
     return;
   }
 
@@ -604,14 +1011,14 @@ function renderTaskRunsList(task) {
 
       let actions = "";
       if (run.status === "running") {
-        actions = `<button type="button" data-run-act="pause" data-run-id="${escapeAttr(run.run_id)}">暂停</button>`;
+        actions = `<button type="button" class="btn-sm" data-run-act="pause" data-run-id="${escapeAttr(run.run_id)}">${ICONS.pause}<span>暂停</span></button>`;
       } else if (run.status === "paused") {
         const disabled = task.profile_missing ? "disabled" : "";
-        actions = `<button type="button" class="btn-primary" data-run-act="resume" data-run-id="${escapeAttr(run.run_id)}" ${disabled}>继续</button>`;
+        actions = `<button type="button" class="btn-soft-brand btn-sm" data-run-act="resume" data-run-id="${escapeAttr(run.run_id)}" ${disabled}>${ICONS.play}<span>继续</span></button>`;
       } else if (run.status === "completed") {
         actions = `
-          <button type="button" data-run-act="export-csv" data-run-id="${escapeAttr(run.run_id)}">导出 CSV</button>
-          <button type="button" data-run-act="export-xlsx" data-run-id="${escapeAttr(run.run_id)}">导出 XLSX</button>
+          <button type="button" class="btn-sm" data-run-act="export-csv" data-run-id="${escapeAttr(run.run_id)}">${ICONS.download}<span>导出 CSV</span></button>
+          <button type="button" class="btn-sm" data-run-act="export-xlsx" data-run-id="${escapeAttr(run.run_id)}">${ICONS.download}<span>导出 XLSX</span></button>
         `;
       }
 
@@ -634,7 +1041,7 @@ function renderTaskRunsList(task) {
     .join("");
 }
 
-function onDetailFieldChange() {
+function onDetailFieldChange(event) {
   const task = getActiveTask();
   if (!task) return;
 
@@ -642,7 +1049,15 @@ function onDetailFieldChange() {
   task.name = els.detailName.value;
   task.profile_id = els.detailProfileId.value;
   task.profile_missing = Boolean(task.profile_id) && !state.profiles.some((p) => p.id === task.profile_id);
-  if (selectedFile) {
+  if (event?.target === els.detailFileId) {
+    if (selectedFile) {
+      task.localFileId = selectedFile.id;
+      task.file_name = selectedFile.fileName;
+    } else {
+      task.localFileId = "";
+      task.file_name = "";
+    }
+  } else if (selectedFile) {
     task.localFileId = selectedFile.id;
     task.file_name = selectedFile.fileName;
   }
@@ -656,13 +1071,16 @@ function onDetailFieldChange() {
 
   els.detailTaskTitle.textContent = task.name || "任务详情";
   els.detailProfileWarning.classList.toggle("hidden", !task.profile_missing);
-  els.detailRunBtn.disabled = Boolean(task.profile_missing);
+  syncDetailRunButtonState(task);
+  syncExportFormatFields(task.export_type);
+  renderParamsSummary(task);
+  renderTaskFileColumnHint(task);
+  renderSqlPlaceholderHint(task.sql);
 
-  // 局部更新对应格子标题，不重建详情表单
   const tileTitle = els.taskGrid.querySelector(`.task-tile[data-task-id="${CSS.escape(task.id)}"] .task-tile-title`);
   if (tileTitle) tileTitle.textContent = task.name || "未命名任务";
 
-  els.detailSaveHint.textContent = "保存中...";
+  els.detailSaveHint.textContent = "正在保存...";
   clearTimeout(state.saveTimers.get(task.id));
   const timer = setTimeout(async () => {
     try {
@@ -681,7 +1099,7 @@ function onDetailFieldChange() {
           xlsx_sheet_rows: task.xlsx_sheet_rows
         })
       });
-      els.detailSaveHint.textContent = "已保存";
+      els.detailSaveHint.textContent = "已自动保存";
       renderTaskGrid();
     } catch (error) {
       els.detailSaveHint.textContent = `保存失败: ${safeErrorMessage(error)}`;
@@ -698,8 +1116,8 @@ async function onTaskGridClick(event) {
     const taskId = actBtn.dataset.taskId;
     const runId = actBtn.dataset.runId;
     if (act === "run") await startNewRun(taskId);
-    else if (act === "pause") await pauseRun(taskId, runId);
-    else if (act === "resume") await resumeRun(taskId, runId);
+    else if (act === "pause") await withButtonBusy(actBtn, () => pauseRun(taskId, runId));
+    else if (act === "resume") await withButtonBusy(actBtn, () => resumeRun(taskId, runId));
     return;
   }
 
@@ -719,8 +1137,8 @@ async function onRunsListClick(event) {
   if (!task) return;
   const runId = btn.dataset.runId;
   const act = btn.dataset.runAct;
-  if (act === "pause") await pauseRun(task.id, runId);
-  else if (act === "resume") await resumeRun(task.id, runId);
+  if (act === "pause") await withButtonBusy(btn, () => pauseRun(task.id, runId));
+  else if (act === "resume") await withButtonBusy(btn, () => resumeRun(task.id, runId));
   else if (act === "export-csv") exportRun(task.id, runId, "csv", task.csv_encoding || "auto");
   else if (act === "export-xlsx") exportRun(task.id, runId, "xlsx", task.csv_encoding || "auto");
 }
@@ -730,10 +1148,13 @@ async function runAllTasksInParallel() {
     showToast("请先新增任务", "warn");
     return;
   }
-  await Promise.allSettled(state.tasks.map((t) => startNewRun(t.id)));
+  await withButtonBusy(els.runAllBtn, async () => {
+    await Promise.allSettled(state.tasks.map((t) => startNewRun(t.id)));
+  });
 }
 
 async function startNewRun(taskId) {
+  if (state.startingTaskIds.has(taskId)) return;
   const task = state.tasks.find((t) => t.id === taskId);
   if (!task) return;
   if (task.profile_missing || !task.profile_id) {
@@ -746,15 +1167,19 @@ async function startNewRun(taskId) {
     return;
   }
   if (fileCtx.selectedColumnIndex === null) {
-    showToast(`文件「${fileCtx.fileName}」尚未选择批处理列`, "err");
+    showToast(`导入文件「${fileCtx.fileName}」尚未选择批处理列`, "err");
     return;
   }
+
+  state.startingTaskIds.add(taskId);
+  renderTaskGrid();
+  if (state.activeTaskId === taskId) syncDetailRunButtonState(task);
 
   try {
     showToast(`正在从「${fileCtx.fileName}」提取去重查询键...`, "info");
     const keys = await extractDistinctValues(fileCtx, fileCtx.selectedColumnIndex, fileCtx.hasHeader);
     if (keys.length === 0) {
-      showToast("选中列没有可用的查询键", "warn");
+      showToast("当前批处理列没有可用的查询键", "warn");
       return;
     }
     await apiRequest(`/api/tasks/${encodeURIComponent(taskId)}/runs`, {
@@ -762,9 +1187,14 @@ async function startNewRun(taskId) {
       body: JSON.stringify({ keys })
     });
     await refreshProgress();
-    showToast(`任务「${task.name}」已开始运行 (${keys.length} 个查询键)`, "ok");
+    showToast(`任务「${task.name}」已启动运行（共 ${keys.length} 个查询键）`, "ok");
   } catch (error) {
     showToast(`启动失败: ${safeErrorMessage(error)}`, "err");
+  } finally {
+    state.startingTaskIds.delete(taskId);
+    renderTaskGrid();
+    const activeTask = getActiveTask();
+    if (activeTask && activeTask.id === taskId) syncDetailRunButtonState(activeTask);
   }
 }
 
@@ -775,7 +1205,7 @@ async function pauseRun(taskId, runId) {
       body: "{}"
     });
     await refreshProgress();
-    showToast("已请求暂停（等待当前在途批次完成）", "info");
+    showToast("已请求暂停，等待当前在途批次完成", "info");
   } catch (error) {
     showToast(`暂停失败: ${safeErrorMessage(error)}`, "err");
   }
@@ -886,19 +1316,48 @@ function renderGlobalProgress() {
   els.globalProgressBar.value = Math.min(100, Math.max(0, percent));
   els.globalProgressText.textContent = `${percent}%`;
   els.globalProgressMeta.textContent =
-    `运行中: ${runningCount} | 批次: ${doneBatches}/${totalBatches} | 查询键: ${doneKeys}/${totalKeys} | 结果行: ${resultRows}`;
+    `运行中 ${runningCount} · 批次 ${doneBatches}/${totalBatches} · 查询键 ${doneKeys}/${totalKeys} · 结果行 ${resultRows}`;
 }
 
 // --- File Import & DuckDB-WASM ---
+function syncDropZoneAppearance() {
+  const hasFiles = state.fileContexts.length > 0;
+  els.dropZone?.classList.toggle("is-compact", hasFiles);
+  els.fileWorkbench?.classList.toggle("hidden", !hasFiles);
+  applyFileCollapse(hasFiles ? state.fileCollapsed : false, false);
+  if (els.dropZoneText && !state.isImportingFile) {
+    els.dropZoneText.textContent = hasFiles
+      ? "继续拖拽 CSV / XLSX / XLS 文件到此处，或点击追加导入新文件"
+      : "拖拽 CSV / XLSX / XLS 文件到此处，或点击选择文件导入（支持连续导入多个文件）";
+  }
+}
+
+function setFileImportLoading(loading, fileName = "") {
+  state.isImportingFile = Boolean(loading);
+  els.dataFileInput.disabled = state.isImportingFile;
+  els.fileUploadLabel?.classList.toggle("is-disabled", state.isImportingFile);
+  els.dropZone?.classList.toggle("is-loading", state.isImportingFile);
+  if (els.dropZoneText) {
+    if (state.isImportingFile) {
+      els.dropZoneText.textContent = `正在加载解析组件并读取「${fileName}」，大文件可能需要数秒...`;
+    } else {
+      syncDropZoneAppearance();
+    }
+  }
+}
+
 async function importDataFile(file) {
+  if (state.isImportingFile) return;
   const name = file.name.toLowerCase();
   const isCsv = name.endsWith(".csv");
   const isExcel = name.endsWith(".xlsx") || name.endsWith(".xls");
   if (!(isCsv || isExcel)) {
-    alert("仅支持 .csv / .xlsx / .xls");
+    showToast("仅支持导入 .csv / .xlsx / .xls 文件", "warn");
     return;
   }
 
+  applyFileCollapse(false, false);
+  setFileImportLoading(true, file.name);
   try {
     let sheets = [];
     const fileToken = generateId().replace(/-/g, "").slice(0, 8);
@@ -952,20 +1411,25 @@ async function importDataFile(file) {
       activeSheetIndex: 0
     };
     state.fileContexts.push(fileContext);
+    state.fileCollapsed = false;
     setActiveFile(fileContext.id);
 
-    // 若当前选中任务尚未绑定文件，自动关联
     const activeTask = getActiveTask();
-    if (activeTask && !activeTask.file_name) {
+    if (activeTask && (!activeTask.file_name || activeTask.file_name === file.name)) {
       activeTask.localFileId = fileContext.id;
       activeTask.file_name = fileContext.fileName;
       renderTaskDetail();
       onDetailFieldChange();
+    } else {
+      renderTaskDetail();
     }
     renderTaskGrid();
+    showToast(`已导入「${file.name}」（共 ${totalRows} 行），请点击预览表表头选择批处理列`, "ok", 3400);
   } catch (error) {
     console.error(error);
-    alert(`文件读取失败: ${safeErrorMessage(error)}`);
+    showToast(`文件读取失败: ${safeErrorMessage(error)}`, "err", 4000);
+  } finally {
+    setFileImportLoading(false);
   }
 }
 
@@ -1071,20 +1535,28 @@ function setActiveFile(fileId) {
 }
 
 function renderImportedFiles() {
+  syncDropZoneAppearance();
   if (state.fileContexts.length === 0) {
-    els.importedFilesList.innerHTML = '<div class="imported-file">暂无导入文件</div>';
+    els.importedFilesList.innerHTML = "";
     return;
   }
   els.importedFilesList.innerHTML = state.fileContexts
     .map((file) => {
-      const active = file.id === state.activeFileId ? "active" : "";
-      const colText = file.selectedColumnIndex === null ? "未选列" : `第 ${file.selectedColumnIndex + 1} 列`;
-      return `<div class="imported-file ${active}" data-file-id="${escapeAttr(file.id)}">
+      const isActive = file.id === state.activeFileId;
+      const active = isActive ? "active" : "";
+      const colLabel = getSelectedColumnLabel(file) || "未选批处理列";
+      return `<div
+        class="imported-file ${active}"
+        role="button"
+        tabindex="0"
+        aria-pressed="${isActive ? "true" : "false"}"
+        data-file-id="${escapeAttr(file.id)}"
+      >
         <div class="imported-file-head">
-          <div>${escapeHtml(file.fileName)}</div>
-          <button type="button" class="file-del-btn" data-file-del-id="${escapeAttr(file.id)}">删除</button>
+          <div class="imported-file-name">${escapeHtml(file.fileName)}</div>
+          <button type="button" class="file-del-btn" data-file-del-id="${escapeAttr(file.id)}" aria-label="移除导入文件 ${escapeAttr(file.fileName)}">移除</button>
         </div>
-        <div>列: ${colText} · ${file.totalRows} 行</div>
+        <div class="imported-file-sub">${escapeHtml(colLabel)} · ${file.totalRows} 行</div>
       </div>`;
     })
     .join("");
@@ -1106,16 +1578,25 @@ function removeImportedFile(fileId) {
 function renderSheetPreview() {
   const fileCtx = getActiveFileContext();
   if (!fileCtx) {
-    els.fileMeta.textContent = "未导入文件";
-    els.sheetSelect.innerHTML = "";
+    els.fileMeta.textContent = "未导入文件 · 仅在浏览器本地提取去重查询键";
+    els.sheetSelect.innerHTML = '<option value="">无</option>';
+    els.sheetSelect.disabled = true;
     els.previewTable.innerHTML = "";
-    els.selectedColumnMeta.textContent = "未选择列";
+    els.selectedColumnMeta.textContent = "未选择批处理列";
+    els.selectedColumnMeta.className = "column-selection-status";
     return;
   }
+
+  els.sheetSelect.disabled = false;
   document.querySelectorAll("input[name='hasHeader']").forEach((input) => {
     input.checked = input.value === String(fileCtx.hasHeader);
   });
-  els.fileMeta.textContent = `${fileCtx.fileName} | Sheet: ${fileCtx.sheets.length} | 总行数: ${fileCtx.totalRows}`;
+
+  const colLabel = getSelectedColumnLabel(fileCtx);
+  els.fileMeta.textContent =
+    `已导入 ${state.fileContexts.length} 个文件 · 当前: ${fileCtx.fileName} (${fileCtx.totalRows} 行` +
+    `${colLabel ? ` · 批处理列 ${colLabel}` : " · 未选批处理列"})`;
+
   els.sheetSelect.innerHTML = fileCtx.sheets
     .map((s, idx) => `<option value="${idx}">${escapeHtml(s.name)} (${s.rowCount} 行)</option>`)
     .join("");
@@ -1128,22 +1609,46 @@ function renderSheetPreview() {
   const bodyRows = fileCtx.hasHeader ? rows.slice(1, 11) : rows.slice(0, 10);
   const colCount = Math.max(headerRow.length, ...bodyRows.map((r) => r.length), 1);
 
-  const headers = Array.from({ length: colCount }, (_, i) =>
-    fileCtx.hasHeader ? String(headerRow[i] ?? `col_${i + 1}`) : `col_${i + 1}`
-  );
+  const headers = Array.from({ length: colCount }, (_, i) => {
+    const raw = fileCtx.hasHeader ? String(headerRow[i] ?? "").trim() : "";
+    return raw || `col_${i + 1}`;
+  });
+
   const headerHtml = headers
     .map((name, idx) => {
-      const selected = idx === fileCtx.selectedColumnIndex ? "selected" : "";
-      return `<th data-col-index="${idx}" class="${selected}" title="点击选择批处理列">${escapeHtml(name)}</th>`;
+      const isSelected = idx === fileCtx.selectedColumnIndex;
+      const selected = isSelected ? "selected" : "";
+      const tag = isSelected ? '<span class="th-col-tag">· 批处理列</span>' : "";
+      return `<th
+        data-col-index="${idx}"
+        tabindex="0"
+        class="${selected}"
+        title="点击或按回车将此列设为批处理列"
+      >${escapeHtml(name)}${tag}</th>`;
     })
     .join("");
+
   const bodyHtml = bodyRows
-    .map((r) => `<tr>${Array.from({ length: colCount }, (_, i) => `<td>${escapeHtml(String(r[i] ?? ""))}</td>`).join("")}</tr>`)
+    .map(
+      (r) =>
+        `<tr>${Array.from({ length: colCount }, (_, i) => {
+          const cellCls = i === fileCtx.selectedColumnIndex ? ' class="selected-col"' : "";
+          return `<td${cellCls}>${escapeHtml(String(r[i] ?? ""))}</td>`;
+        }).join("")}</tr>`
+    )
     .join("");
 
-  els.previewTable.innerHTML = `<thead><tr>${headerHtml}</tr></thead><tbody>${bodyHtml || `<tr><td colspan="${colCount}">暂无数据</td></tr>`}</tbody>`;
-  els.selectedColumnMeta.textContent =
-    fileCtx.selectedColumnIndex === null ? "未选择列" : `已选择第 ${fileCtx.selectedColumnIndex + 1} 列`;
+  els.previewTable.innerHTML =
+    `<thead><tr>${headerHtml}</tr></thead>` +
+    `<tbody>${bodyHtml || `<tr><td colspan="${colCount}" class="preview-empty">当前工作表暂无数据行</td></tr>`}</tbody>`;
+
+  if (colLabel) {
+    els.selectedColumnMeta.textContent = `批处理列: ${colLabel}`;
+    els.selectedColumnMeta.className = "column-selection-status is-selected";
+  } else {
+    els.selectedColumnMeta.textContent = "请点击下方表头选择批处理列";
+    els.selectedColumnMeta.className = "column-selection-status";
+  }
 }
 
 // --- DuckDB & Utils ---

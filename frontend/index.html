@@ -21,191 +21,347 @@
 </head>
 <body>
   <main class="app">
-    <div class="top-bar">
-      <div id="appHealth" class="app-health">前端初始化中...</div>
-      <button
-        id="themeToggleBtn"
-        type="button"
-        class="theme-capsule"
-        role="switch"
-        aria-checked="false"
-        aria-label="切换白天/黑夜主题"
-        title="切换白天 (Ayu Light) / 黑夜 (Catppuccin Frappé)"
-      >
-        <span class="theme-capsule-thumb" aria-hidden="true"></span>
-        <span class="theme-capsule-opt" data-theme-opt="light">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2"></path>
-            <path d="M12 20v2"></path>
-            <path d="m4.93 4.93 1.41 1.41"></path>
-            <path d="m17.66 17.66 1.41 1.41"></path>
-            <path d="M2 12h2"></path>
-            <path d="M20 12h2"></path>
-            <path d="m6.34 17.66-1.41 1.41"></path>
-            <path d="m19.07 4.93-1.41 1.41"></path>
-          </svg>
-          <span>白天</span>
-        </span>
-        <span class="theme-capsule-opt" data-theme-opt="dark">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
-          </svg>
-          <span>黑夜</span>
-        </span>
-      </button>
-    </div>
-    <header class="hero">
-      <div class="hero-title-row">
-        <div>
+    <header class="masthead">
+      <div class="masthead-brand">
+        <div class="masthead-title-row">
           <h1>sql-batcher</h1>
-          <p>配置由后端 YAML 只读托管，任务、断点续传与结果文件在本地桥接服务持久化。</p>
+          <span id="appHealth" class="app-health" role="status" aria-live="polite">前端初始化中...</span>
         </div>
-        <div class="hero-stats">
-          <span id="diskUsageBadge" class="badge neutral">结果占用: 0 B</span>
-        </div>
+        <p class="masthead-sub">配置由后端 YAML 只读托管，任务、断点续传与结果文件在本地桥接服务持久化。</p>
+      </div>
+      <div class="masthead-tools">
+        <span id="diskUsageBadge" class="soft-pill">结果占用 0 B</span>
+        <button
+          id="themeToggleBtn"
+          type="button"
+          class="theme-capsule"
+          role="switch"
+          aria-checked="false"
+          aria-label="切换白天或黑夜主题"
+          title="切换白天 (Ayu Light) / 黑夜 (Catppuccin Frappé)"
+        >
+          <span class="theme-capsule-thumb" aria-hidden="true"></span>
+          <span class="theme-capsule-opt" data-theme-opt="light">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path>
+              <path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path>
+              <path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path>
+              <path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path>
+              <path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+            <span>白天</span>
+          </span>
+          <span class="theme-capsule-opt" data-theme-opt="dark">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+            <span>黑夜</span>
+          </span>
+        </button>
       </div>
     </header>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h2>1. 数据库配置概况（后端只读）</h2>
+    <section id="profileSection" class="workspace-band profile-band">
+      <div class="band-head">
+        <div class="band-title-group">
+          <h2>数据库配置</h2>
+          <span id="profileSummaryMeta" class="muted-hint">后端 YAML 只读托管</span>
+        </div>
         <div class="head-actions">
-          <button id="reloadProfilesBtn" type="button" class="btn-primary">重新加载配置并测试</button>
+          <button id="testProfileBtn" type="button">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+            </svg>
+            <span>测试当前配置</span>
+          </button>
+          <button id="reloadProfilesBtn" type="button" class="btn-soft-brand">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+              <path d="M21 3v5h-5"></path>
+            </svg>
+            <span>重载并测试全部</span>
+          </button>
+          <button
+            id="toggleProfileBodyBtn"
+            type="button"
+            class="btn-quiet"
+            aria-expanded="true"
+            aria-controls="profileBody"
+          >
+            <svg class="btn-icon chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m18 15-6-6-6 6"></path>
+            </svg>
+            <span class="toggle-label">收起详情</span>
+          </button>
         </div>
       </div>
-      <div id="profileLoadAlert" class="alert-banner hidden"></div>
-      <div id="profileTabs" class="tabs"></div>
-      <div id="profileInfoGrid" class="readonly-grid">
-        <div class="readonly-item"><span>配置名</span><strong id="roProfileName">-</strong></div>
-        <div class="readonly-item"><span>类型</span><strong id="roProfileType">-</strong></div>
-        <div class="readonly-item"><span>Host</span><strong id="roProfileHost">-</strong></div>
-        <div class="readonly-item"><span>Port</span><strong id="roProfilePort">-</strong></div>
-        <div class="readonly-item"><span>Username</span><strong id="roProfileUser">-</strong></div>
-        <div class="readonly-item"><span>Database</span><strong id="roProfileDatabase">-</strong></div>
-      </div>
-      <div class="inline-actions">
-        <button id="testProfileBtn" type="button">测试当前连接</button>
-        <span id="testProfileStatus" class="test-status">未测试</span>
+
+      <div id="profileLoadAlert" class="alert-banner hidden" role="alert"></div>
+
+      <div id="profileBody" class="profile-body">
+        <div class="profile-bar">
+          <div id="profileTabs" class="tabs" role="tablist" aria-label="数据库配置列表"></div>
+          <span id="testProfileStatus" class="test-status" role="status" aria-live="polite">未测试</span>
+        </div>
+        <dl id="profileInfoGrid" class="readonly-strip">
+          <div class="readonly-cell"><dt>配置名</dt><dd id="roProfileName">-</dd></div>
+          <div class="readonly-cell"><dt>类型</dt><dd id="roProfileType">-</dd></div>
+          <div class="readonly-cell"><dt>地址</dt><dd id="roProfileHost">-</dd></div>
+          <div class="readonly-cell"><dt>端口</dt><dd id="roProfilePort">-</dd></div>
+          <div class="readonly-cell"><dt>用户名</dt><dd id="roProfileUser">-</dd></div>
+          <div class="readonly-cell"><dt>库名</dt><dd id="roProfileDatabase">-</dd></div>
+        </dl>
       </div>
     </section>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h2>2. 导入文件与批处理列</h2>
+    <section id="fileSection" class="workspace-band file-band">
+      <div class="band-head">
+        <div class="band-title-group">
+          <h2>导入文件与批处理列</h2>
+          <span id="fileMeta" class="muted-hint">未导入文件 · 仅在浏览器本地提取去重查询键</span>
+        </div>
         <div class="head-actions">
-          <label class="file-btn">
-            选择文件
+          <label id="fileUploadLabel" class="file-btn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <span>选择 CSV / Excel</span>
             <input id="dataFileInput" type="file" accept=".csv,.xlsx,.xls">
           </label>
+          <button
+            id="toggleFileBodyBtn"
+            type="button"
+            class="btn-quiet hidden"
+            aria-expanded="true"
+            aria-controls="fileBody"
+          >
+            <svg class="btn-icon chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m18 15-6-6-6 6"></path>
+            </svg>
+            <span class="toggle-label">收起预览</span>
+          </button>
         </div>
       </div>
-      <div id="dropZone" class="drop-zone">拖拽 CSV/XLSX 文件到这里（仅在浏览器提取去重查询键）</div>
-      <div class="file-zone-layout">
-        <aside class="file-side">
-          <div class="inline-actions">
-            <span id="fileMeta">未导入文件</span>
-          </div>
-          <div id="importedFilesList" class="imported-files"></div>
-        </aside>
-        <div class="file-main">
-          <div class="inline-actions">
-            <span>标题行:</span>
-            <label class="radio-label"><input type="radio" name="hasHeader" value="true" checked> 包含标题行</label>
-            <label class="radio-label"><input type="radio" name="hasHeader" value="false"> 不包含标题行(第一行也参与查询)</label>
-          </div>
-          <div class="inline-actions">
-            <label class="inline-select">预览 Sheet:
-              <select id="sheetSelect"></select>
-            </label>
-            <span id="selectedColumnMeta" class="badge neutral">未选择列</span>
-          </div>
-          <div class="table-wrap">
-            <table id="previewTable"></table>
+
+      <div id="fileBody" class="file-body">
+        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="拖拽或点击导入 CSV 与 Excel 文件">
+          <svg class="drop-zone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span id="dropZoneText">拖拽 CSV / XLSX / XLS 文件到此处，或点击选择文件导入（支持连续导入多个文件）</span>
+        </div>
+
+        <div id="fileWorkbench" class="file-workbench hidden">
+          <aside class="file-side" aria-label="已导入文件列表">
+            <div class="pane-subhead">
+              <span>已导入文件</span>
+            </div>
+            <div id="importedFilesList" class="imported-files"></div>
+          </aside>
+
+          <div class="file-main">
+            <div class="preview-toolbar">
+              <div class="segmented-radios" role="radiogroup" aria-label="首行处理方式">
+                <label class="seg-radio">
+                  <input type="radio" name="hasHeader" value="true" checked>
+                  <span>首行为标题</span>
+                </label>
+                <label class="seg-radio">
+                  <input type="radio" name="hasHeader" value="false">
+                  <span>无标题行（首行参与查询）</span>
+                </label>
+              </div>
+
+              <div class="preview-toolbar-right">
+                <label id="sheetSelectWrap" class="inline-select">
+                  <span>工作表</span>
+                  <select id="sheetSelect"></select>
+                </label>
+                <span id="selectedColumnMeta" class="column-selection-status">未选择批处理列</span>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table id="previewTable"></table>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h2>3. 批处理任务与历史运行</h2>
+    <section id="taskSection" class="workspace-band">
+      <div class="band-head">
+        <div class="band-title-group">
+          <h2>批处理任务与历史运行</h2>
+        </div>
         <div class="head-actions">
-          <label class="inline-number">
-            全局并发上限
+          <div class="concurrency-control">
+            <label for="globalMaxWorkersInput">全局并发上限</label>
             <input id="globalMaxWorkersInput" type="number" min="1" max="64" value="16">
-          </label>
-          <button id="saveGlobalWorkersBtn" type="button">应用上限</button>
-          <button id="addTaskBtn" type="button">新增任务</button>
-          <button id="runAllBtn" type="button" class="btn-primary">并行运行全部任务</button>
+            <button id="saveGlobalWorkersBtn" type="button" class="btn-quiet btn-sm" disabled>应用</button>
+          </div>
+          <button id="addTaskBtn" type="button">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14"></path>
+              <path d="M5 12h14"></path>
+            </svg>
+            <span>新增任务</span>
+          </button>
+          <button id="runAllBtn" type="button" class="btn-soft-brand">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+            <span>并行运行全部任务</span>
+          </button>
         </div>
       </div>
 
       <div class="global-progress">
         <div class="global-progress-row">
-          <strong>整体进度</strong>
-          <span id="globalProgressText">0%</span>
+          <span class="global-progress-label">整体进度</span>
+          <span id="globalProgressMeta" class="global-progress-meta">等待任务启动</span>
+          <strong id="globalProgressText" class="global-progress-pct">0%</strong>
         </div>
         <progress id="globalProgressBar" max="100" value="0"></progress>
-        <div id="globalProgressMeta" class="global-progress-meta">等待任务启动</div>
       </div>
 
-      <div id="taskGrid" class="task-grid-cards"></div>
+      <div class="task-workbench">
+        <div class="task-list-pane" aria-label="任务列表">
+          <div id="taskGrid" class="task-grid-cards"></div>
+        </div>
 
-      <div id="taskDetailPanel" class="task-detail hidden">
-        <div class="task-detail-head">
-          <div>
-            <h3 id="detailTaskTitle">任务详情</h3>
-            <span id="detailSaveHint" class="muted-hint">修改后自动保存</span>
+        <div id="taskDetailPanel" class="task-detail hidden">
+          <div class="task-detail-head">
+            <div class="task-detail-title-wrap">
+              <h3 id="detailTaskTitle">任务详情</h3>
+              <span id="detailSaveHint" class="muted-hint" aria-live="polite">修改后自动保存</span>
+            </div>
+            <div class="detail-head-right">
+              <button id="detailRunBtn" type="button" class="btn-primary">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                </svg>
+                <span>新建运行</span>
+              </button>
+              <span class="detail-action-sep" aria-hidden="true"></span>
+              <button id="deleteActiveTaskBtn" type="button" class="btn-danger-ghost" title="删除当前任务">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18"></path>
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+                </svg>
+                <span>删除任务</span>
+              </button>
+            </div>
           </div>
-          <div class="detail-head-right">
-            <button id="detailRunBtn" type="button" class="btn-primary">新建运行</button>
-            <button id="deleteActiveTaskBtn" type="button" class="danger">删除任务</button>
+
+          <div id="detailProfileWarning" class="alert-banner hidden" role="alert">
+            该任务绑定的配置在后端 profiles.yaml 中缺失，无法启动新运行或继续已暂停的运行，但仍可导出已完成的历史运行。
+          </div>
+
+          <div class="task-core-grid">
+            <label>
+              <span>任务名</span>
+              <input id="detailName" type="text" placeholder="输入任务名称">
+            </label>
+            <label>
+              <span>绑定配置</span>
+              <select id="detailProfileId"></select>
+            </label>
+            <label>
+              <span>绑定导入文件</span>
+              <select id="detailFileId"></select>
+            </label>
+          </div>
+
+          <div id="detailFileColumnHint" class="column-link-bar">尚未绑定导入文件</div>
+
+          <div class="sql-field">
+            <label for="detailSql">SQL 模板（使用 {} 或 {{values}} 代入每批查询键）</label>
+            <textarea id="detailSql" spellcheck="false" placeholder="SELECT * FROM table_name WHERE key_col IN ({{values}})"></textarea>
+            <div id="detailSqlHint" class="field-hint">提示：编辑 SQL 仅对新建运行生效；继续已暂停的运行会复用创建时的 SQL 快照。</div>
+          </div>
+
+          <details id="advancedParamsDetails" class="params-disclosure">
+            <summary class="params-summary">
+              <span class="params-summary-left">
+                <svg class="btn-icon disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m9 18 6-6-6-6"></path>
+                </svg>
+                <strong>执行与导出参数</strong>
+              </span>
+              <span id="paramsSummaryText" class="params-summary-meta">批大小 3000 · 并发 4 · 重试 0 · CSV</span>
+            </summary>
+
+            <div class="params-grid">
+              <label>
+                <span>批大小</span>
+                <input id="detailBatchSize" type="number" min="1" max="100000">
+              </label>
+              <label>
+                <span>任务并发数</span>
+                <input id="detailConcurrency" type="number" min="1" max="64">
+              </label>
+              <label>
+                <span>失败批次重试次数</span>
+                <input id="detailMaxRetries" type="number" min="0" max="20">
+              </label>
+              <label>
+                <span>默认导出格式</span>
+                <select id="detailExportType">
+                  <option value="csv">CSV</option>
+                  <option value="xlsx">XLSX（超限自动分表）</option>
+                </select>
+              </label>
+              <label id="csvEncodingField">
+                <span>CSV 编码</span>
+                <select id="detailCsvEncoding">
+                  <option value="auto">自动识别系统（推荐）</option>
+                  <option value="utf8">UTF-8</option>
+                  <option value="utf8bom">UTF-8 BOM（兼容 Windows Excel）</option>
+                </select>
+              </label>
+              <label id="xlsxRowsField" class="hidden">
+                <span>XLSX 单表行数上限 (1~1048575)</span>
+                <input id="detailXlsxSheetRows" type="number" min="1" max="1048575">
+              </label>
+            </div>
+          </details>
+
+          <div class="runs-section">
+            <div class="runs-head">
+              <h4>历史运行</h4>
+              <span class="muted-hint">每次运行独立保留，仅已完成的运行可导出结果文件</span>
+            </div>
+            <div id="taskRunsList" class="runs-list"></div>
           </div>
         </div>
 
-        <div id="detailProfileWarning" class="alert-banner hidden">
-          该任务绑定的配置在后端 profiles.yaml 中缺失，无法启动新运行或继续已暂停的运行，但仍可导出已完成的历史运行。
-        </div>
-
-        <div class="task-form-grid">
-          <label>任务名<input id="detailName" type="text"></label>
-          <label>数据库配置<select id="detailProfileId"></select></label>
-          <label>绑定导入文件<select id="detailFileId"></select></label>
-          <label>批大小<input id="detailBatchSize" type="number" min="1" max="100000"></label>
-          <label>任务并发数<input id="detailConcurrency" type="number" min="1" max="64"></label>
-          <label>失败批次重试次数<input id="detailMaxRetries" type="number" min="0" max="20"></label>
-          <label>默认导出格式
-            <select id="detailExportType">
-              <option value="csv">CSV</option>
-              <option value="xlsx">XLSX(自动分Sheet)</option>
-            </select>
-          </label>
-          <label>CSV 编码
-            <select id="detailCsvEncoding">
-              <option value="auto">自动(推荐)</option>
-              <option value="utf8">UTF-8</option>
-              <option value="utf8bom">UTF-8 BOM(Win兼容)</option>
-            </select>
-          </label>
-          <label>XLSX 每 Sheet 行数 (1~1048575)
-            <input id="detailXlsxSheetRows" type="number" min="1" max="1048575">
-          </label>
-          <label class="sql-field">SQL 模板 (支持 {} 或 {{values}} 占位符)
-            <textarea id="detailSql"></textarea>
-          </label>
-        </div>
-
-        <div class="runs-section">
-          <div class="runs-head">
-            <h4>历史运行记录</h4>
-            <span class="muted-hint">每次运行独立保留，仅“已完成”的运行可导出。</span>
-          </div>
-          <div id="taskRunsList" class="runs-list"></div>
+        <div id="taskDetailEmpty" class="task-detail-empty hidden">
+          <p>当前没有选中的任务，点击右上角「新增任务」创建第一份查询定义。</p>
         </div>
       </div>
     </section>
   </main>
+
+  <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogDesc">
+    <div class="confirm-dialog-card">
+      <h3 id="confirmDialogTitle">确认操作</h3>
+      <p id="confirmDialogDesc"></p>
+      <div class="confirm-dialog-actions">
+        <button id="confirmCancelBtn" type="button">取消</button>
+        <button id="confirmOkBtn" type="button" class="btn-danger-solid">确认删除</button>
+      </div>
+    </div>
+  </dialog>
 
   <script>
     window.__APP_READY = false;
@@ -217,7 +373,7 @@
       window.__APP_BOOT_ERROR = msg;
       var el = document.getElementById("appHealth");
       if (el) {
-        el.textContent = "前端报错: " + window.__APP_BOOT_ERROR;
+        el.textContent = "前端异常: " + window.__APP_BOOT_ERROR;
         el.className = "app-health err";
       }
     });
@@ -228,10 +384,10 @@
         el.textContent = "工作台已就绪";
         el.className = "app-health ok";
       } else if (window.__APP_BOOT_ERROR) {
-        el.textContent = "前端报错: " + window.__APP_BOOT_ERROR;
+        el.textContent = "前端异常: " + window.__APP_BOOT_ERROR;
         el.className = "app-health err";
       } else {
-        el.textContent = "前端未初始化: 请确认通过桥接服务 http://127.0.0.1:8765/ 访问";
+        el.textContent = "未连接桥接服务 (http://127.0.0.1:8765/)";
         el.className = "app-health err";
       }
     }, 1500);
